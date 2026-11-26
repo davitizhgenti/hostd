@@ -185,7 +185,7 @@ class Tiles(unittest.TestCase):
         self.assertEqual([(r.kind, r.title) for r in rows], [
             ("launcher", "Dolphin"), ("item", "Wii Sports"),
             ("launcher", "Steam"), ("item", "Dota 2"), ("item", "Portal 2"),
-            ("header", "Other games"), ("item", "Mario Kart Wii"), ("item", "Super Mario Galaxy"),
+            ("header", "Local"), ("item", "Mario Kart Wii"), ("item", "Super Mario Galaxy"),
             ("item", "Steam"), ("item", "Loose Game")])
         dolphin, steam = rows[0], rows[2]
         switch = views.Call("POST", "/v1/instances/steam/switch")

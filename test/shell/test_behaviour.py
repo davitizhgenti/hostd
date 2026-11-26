@@ -431,7 +431,7 @@ class Tabs(unittest.TestCase):
         # A tiles tab: every game in it, in groups each headed by its launcher.
         self.assertEqual((s.menu.view, titles(s), s.menu.section),
                          ("tiles", ["Dolphin", "Mario Kart Wii", "Super Mario Galaxy", "Steam", "Dota 2",
-                                    "Other games", "Steam Link"], ""))
+                                    "Local", "Steam Link"], ""))
         self.assertEqual([r.kind for r in s.menu.page().rows][:4], ["launcher", "item", "item", "launcher"])
         s.menu.handle("right")
         self.assertEqual(titles(s), ["Home Assistant", "Syncthing", "Pi-hole"])
@@ -456,7 +456,7 @@ class Tabs(unittest.TestCase):
         rows = s.menu.page().rows
         self.assertEqual([(r.title, r.kind, r.value) for r in rows if r.title in ("PPSSPP", "Plain Game")],
                          [("PPSSPP", "launcher", "0 games"), ("Plain Game", "item", "")])
-        self.assertLess(titles(s).index("PPSSPP"), titles(s).index("Other games"))  # a group, not among the others
+        self.assertLess(titles(s).index("PPSSPP"), titles(s).index("Local"))  # a group, not among the others
 
     def test_moving_through_groups_and_opening_a_launcher(self):
         s = shell(fixtures.MENU)
@@ -468,7 +468,7 @@ class Tabs(unittest.TestCase):
                          ("Mario Kart Wii", "file://" + fixtures.BANNER_A, "Last played 12 February 2026 · 3.1 GB", False))
         self.assertEqual(s.menu.offset(), (1, 0))  # the launcher above, as high as a header
         for _ in range(3):
-            s.menu.handle("down")  # onto Steam, down its line of games, over the Other games label
+            s.menu.handle("down")  # onto Steam, down its line of games, over the Local label
         self.assertEqual((s.menu.current_row().title, s.menu.offset()), ("Steam Link", (3, 2)))  # a wall: lines, not rows
         s.menu.handle("up")
         s.menu.handle("up")  # Steam, the launcher

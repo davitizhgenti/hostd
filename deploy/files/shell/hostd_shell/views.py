@@ -244,7 +244,7 @@ def launcher_of(app, by_id):
 def tiles_rows(members, by_id, live, ended, children, root):
     """A tiles tab's rows: a group per launcher, by its name, each headed
     by the launcher itself (a LAUNCHER row: choosing it opens it) and then
-    its apps, running first; then the apps with no launcher under a label.
+    its apps, running first; then the apps with no launcher under "Local".
     A game's second line is its state alone: its group says where it is
     from."""
     groups = {}
@@ -276,7 +276,7 @@ def tiles_rows(members, by_id, live, ended, children, root):
         rows.append(head)
         rows += [row(a) for a in running_first(groups[lid])]
     if loose:
-        rows.append(Row(f"Other {noun}s" if root else "Other apps", HEADER))
+        rows.append(Row("Local", HEADER))  # what no launcher brings: installed here, not through Steam or an emulator
         rows += [row(a) for a in running_first(loose)]
     return rows
 
