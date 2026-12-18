@@ -1,0 +1,13 @@
+#!/bin/sh
+# Rootless Podman's shared network namespace copies the host's routes once,
+# when it is created. Created at boot before the LAN was up, it has no
+# default route: containers get no DNS or internet until every container on
+# it stops. Run before a container starts (ExecStartPre=-/usr/lib/hostd/netns-check):
+# if the host has a default route and the namespace has none, stop every
+# container so the namespace is made again; systemd restarts them.
+set -eu
+[ -n "$(ip route show default)" ] || exit 0  # the host is offline: nothing to fix
+ns=$(podman unshare --rootless-netns ip route show default 2>/dev/null) || exit 0
+[ -z "$ns" ] || exit 0
+echo "netns-check: the rootless network has no default route; restarting the containers" >&2
+podman stop --all --time 10 >/dev/null

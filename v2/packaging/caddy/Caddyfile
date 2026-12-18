@@ -1,0 +1,12 @@
+# hostd's Caddy: one entry point for HTTPS on the home network. Each app
+# folder in ~/.config/containers/systemd/<app>/ may carry a Caddyfile with
+# its site; ~/.config/hostd/Caddyfile may add hostd's API for the phone.
+{
+	admin unix/{$XDG_RUNTIME_DIR}/caddy-admin.sock
+	local_certs
+	skip_install_trust
+	auto_https disable_redirects
+}
+
+import {$HOME}/.config/containers/systemd/*/Caddyfile
+import {$HOME}/.config/hostd/Caddyfile*

@@ -1,0 +1,6 @@
+# hostd's own apt repository (the apt branch of its GitHub repository),
+# signed by its release key. hostd-update.service installs from it daily.
+Types: deb
+URIs: https://raw.githubusercontent.com/davitizhgenti/hostd/apt
+Suites: ./
+Signed-By: /usr/share/keyrings/hostd-archive.asc

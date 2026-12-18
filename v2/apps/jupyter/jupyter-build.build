@@ -1,0 +1,5 @@
+# The image: Jupyter Docker Stacks' scipy notebook with jupyter-collaboration.
+[Build]
+ImageTag=localhost/hostd-jupyter:latest
+File=Containerfile
+SetWorkingDirectory=unit

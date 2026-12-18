@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR/v2\" && if git -C .. status --porcelain -- v2 | grep -q .; then out=$(make -s fast 2>&1) || { echo \"$out\" | tail -30 >&2; echo 'v2 checks fail: fix them before finishing (see v2/CLAUDE.md).' >&2; exit 2; }; fi",
+            "timeout": 600
+          }
+        ]
+      }
+    ]
+  }
+}

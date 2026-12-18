@@ -1,0 +1,50 @@
+#!/bin/sh
+# hostd's update (hostd-update.service, daily): installs a newer hostd from
+# its apt repository (/etc/apt/sources.list.d/hostd.sources; apt checks the
+# signature), restarts every lingering user's hostd, and if one does not come
+# back answering, installs the version from before again.
+set -eu
+sources=/etc/apt/sources.list.d/hostd.sources
+[ -e "$sources" ] || { echo "hostd-update: no $sources, nothing to do"; exit 0; }
+export DEBIAN_FRONTEND=noninteractive
+version() { dpkg-query -W -f='${Version}' hostd; }
+
+users() { ls /var/lib/systemd/linger 2>/dev/null || true; }
+restart_all() {
+    for u in $(users); do
+        # A crash-looping version leaves the unit at its start limit: clear that first.
+        systemctl --user -M "$u@" reset-failed hostd.service 2>/dev/null || true
+        systemctl --user -M "$u@" restart hostd.service || true
+    done
+}
+healthy() {
+    for u in $(users); do
+        uid=$(id -u "$u")
+        ok=
+        for _ in $(seq 1 30); do
+            if systemctl --user -M "$u@" is-active -q hostd.service &&
+                runuser -u "$u" -- env XDG_RUNTIME_DIR="/run/user/$uid" hostctl get /v1/version >/dev/null 2>&1; then
+                ok=1
+                break
+            fi
+            sleep 1
+        done
+        [ -n "$ok" ] || { echo "hostd-update: $u's hostd does not answer" >&2; return 1; }
+    done
+}
+
+before=$(version)
+apt-get update -qq -o Dir::Etc::sourcelist="$sources" -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0
+apt-get install -y -qq --only-upgrade hostd >/dev/null
+after=$(version)
+[ "$after" != "$before" ] || { echo "hostd-update: $before is the newest"; exit 0; }
+restart_all
+if healthy; then
+    echo "hostd-update: $before -> $after"
+    exit 0
+fi
+echo "hostd-update: $after is not healthy; back to $before" >&2
+apt-get install -y -qq --allow-downgrades "hostd=$before" >/dev/null
+restart_all
+healthy || echo "hostd-update: $before is not healthy either" >&2
+exit 1

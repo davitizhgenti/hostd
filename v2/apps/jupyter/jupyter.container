@@ -1,0 +1,26 @@
+# JupyterLab with real-time collaboration (jupyter-collaboration), the GPU
+# passed in. Its token is made by hostd and shown in the menu.
+[Unit]
+Description=Jupyter
+X-Hostd-Secret=jupyter-token
+X-Hostd-Gpu=compute
+
+[Container]
+Image=jupyter-build.build
+ContainerName=jupyter
+PublishPort=127.0.0.1:8888:8888
+Secret=jupyter-token,type=env,target=JUPYTER_TOKEN
+Volume=jupyter-work:/home/jovyan/work
+AddDevice=nvidia.com/gpu=all
+HealthCmd=python3 -c 'import urllib.request as u; u.urlopen("http://127.0.0.1:8888/api", timeout=4)'
+HealthInterval=30s
+HealthStartPeriod=120s
+Notify=healthy
+
+[Service]
+ExecStartPre=-/usr/lib/hostd/netns-check
+Restart=always
+TimeoutStartSec=900
+
+[Install]
+WantedBy=default.target

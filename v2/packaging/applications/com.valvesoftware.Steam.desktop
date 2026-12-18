@@ -1,0 +1,11 @@
+# hostd's Steam: Big Picture, fullscreen, asked to shut down cleanly when
+# closed. It takes the place of the Flatpak's own entry (same ID, read first).
+[Desktop Entry]
+Type=Application
+Name=Steam
+Icon=com.valvesoftware.Steam
+Exec=flatpak run com.valvesoftware.Steam -gamepadui
+StartupWMClass=steam
+Categories=Game;
+X-Hostd-Gpu=none
+X-Hostd-Stop=flatpak run com.valvesoftware.Steam -shutdown

@@ -1,0 +1,26 @@
+# The scheduler and its jobs, on the GPU: a compute job, so games wait while it runs one.
+[Unit]
+Description=Opportunities: worker
+X-Hostd-Folder=Services/Opportunities
+X-Hostd-Gpu=compute
+Requires=opportunity-solver.service
+After=opportunity-solver.service
+
+[Container]
+Image=localhost/opportunity:worker
+ContainerName=opportunity-worker
+Exec=opp run
+Network=opportunity.network
+Environment=OPP_AUTH=none OPP_SOLVER=http://opportunity-solver:8191/v1 HF_HOME=/models
+Secret=opp-contact,type=env,target=OPP_CONTACT
+Volume=opportunity-config:/config
+Volume=opportunity-data:/data
+Volume=opportunity-models:/models
+AddDevice=nvidia.com/gpu=all
+
+[Service]
+ExecStartPre=-/usr/lib/hostd/netns-check
+Restart=always
+
+[Install]
+WantedBy=default.target

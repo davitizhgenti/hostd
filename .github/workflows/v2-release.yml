@@ -1,0 +1,39 @@
+# A v2 release: on a tag v2.*, the .deb is built, added to the apt repository
+# on the "apt" branch (the five newest versions), signed with the release key,
+# and attached to the GitHub release. Needs the secret APT_SIGNING_KEY (an
+# armored GnuPG private key whose public half is v2/packaging/hostd-archive.asc).
+name: v2-release
+on:
+  push:
+    tags: ["v2.*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Build the package
+        working-directory: v2
+        run: |
+          test "v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)" = "${GITHUB_REF_NAME}" \
+            || { echo "the tag does not match v2/Cargo.toml's version"; exit 1; }
+          make deb
+      - name: Add it to the signed apt repository
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: |
+          echo "$APT_SIGNING_KEY" | gpg --batch --import
+          key=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/ {print $10; exit}')
+          git fetch origin apt && git worktree add ../apt origin/apt || git worktree add --orphan -b apt ../apt
+          cp v2/dist/hostd_*.deb ../apt/
+          v2/packaging/make-repo.sh ../apt "$key"
+          cd ../apt
+          git add -A
+          git -c user.name=hostd-release -c user.email=release@users.noreply.github.com commit -m "hostd ${GITHUB_REF_NAME}"
+          git push origin HEAD:apt
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" v2/dist/hostd_*.deb --title "hostd ${GITHUB_REF_NAME}" --notes "See v2/README.md." --verify-tag

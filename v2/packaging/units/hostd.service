@@ -1,0 +1,13 @@
+# hostd: glue between desktop entries, Podman Quadlet, systemd and the TV
+# shell. A user service: it never needs root.
+[Unit]
+Description=hostd, glue between apps, systemd and the TV shell
+Documentation=file:///usr/share/doc/hostd/README.md
+
+[Service]
+ExecStart=/usr/bin/hostd
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target

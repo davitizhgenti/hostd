@@ -1,0 +1,16 @@
+# Caddy: HTTPS for every web app (each app folder's Caddyfile) and for
+# hostd's API from other devices. Certificates come from Caddy's own local
+# CA: trust ~/.local/share/caddy/pki/authorities/local/root.crt once on each
+# device. hostd reloads it when an app's Caddyfile changes.
+[Unit]
+Description=Caddy for hostd's web apps
+After=network-online.target
+
+[Service]
+Environment=HOSTD_NAME=%H.local
+ExecStart=/usr/bin/caddy run --config /usr/share/hostd/Caddyfile --adapter caddyfile
+ExecReload=/usr/bin/caddy reload --config /usr/share/hostd/Caddyfile --adapter caddyfile --address unix/%t/caddy-admin.sock
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

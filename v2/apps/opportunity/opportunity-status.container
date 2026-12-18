@@ -1,0 +1,20 @@
+# What the engine is doing, for hostd's menu: loopback only, the database read-only.
+[Unit]
+Description=Opportunities: status
+X-Hostd-Folder=Services/Opportunities
+
+[Container]
+Image=localhost/opportunity:hostd
+ContainerName=opportunity-status
+Network=opportunity.network
+PublishPort=127.0.0.1:8481:8481
+Environment=OPP_CONFIG=/config/pipeline.yaml
+Volume=opportunity-config:/config
+Volume=opportunity-data:/data
+
+[Service]
+ExecStartPre=-/usr/lib/hostd/netns-check
+Restart=always
+
+[Install]
+WantedBy=default.target

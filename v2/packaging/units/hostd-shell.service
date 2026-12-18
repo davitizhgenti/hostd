@@ -1,0 +1,14 @@
+# hostd's on-screen UI: the menu, the background, notices and the OSD, in
+# one Qt Quick process. Started by the sway session once its variables are
+# imported (see /usr/share/hostd/sway.conf); restarted if it ever exits.
+[Unit]
+Description=hostd shell: the menu, the background, notices and the OSD
+After=graphical-session-pre.target hostd.service
+Wants=hostd.service
+
+[Service]
+ExecStart=/usr/share/hostd/shell/hostd-shell
+Restart=always
+RestartSec=2
+# 78: a package is missing (hostd-shell says which); trying again cannot help.
+RestartPreventExitStatus=78

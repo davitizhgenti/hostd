@@ -1,0 +1,5 @@
+# Jupyter Docker Stacks' scipy notebook plus jupyter-collaboration, which turns
+# on real-time collaboration in JupyterLab 4. CUDA 12.x wheels only: the
+# GTX 1050 Ti (Pascal) has no CUDA 13.
+FROM quay.io/jupyter/scipy-notebook:latest
+RUN pip install --no-cache-dir jupyter-collaboration

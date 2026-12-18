@@ -1,0 +1,4 @@
+https://{$HOSTD_NAME}:8443 {
+	tls internal
+	reverse_proxy 127.0.0.1:8480
+}

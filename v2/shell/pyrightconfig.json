@@ -1,0 +1,13 @@
+{
+  "include": [
+    "hostd_shell/core",
+    "hostd_shell/views.py",
+    "hostd_shell/background.py",
+    "hostd_shell/menu.py",
+    "hostd_shell/notices.py",
+    "hostd_shell/input.py",
+    "hostd_shell/api.py"
+  ],
+  "typeCheckingMode": "standard",
+  "pythonVersion": "3.13"
+}

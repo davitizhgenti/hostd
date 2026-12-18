@@ -1,0 +1,4 @@
+# Must fail scripts/check-apps.py: Quadlet drops the inner closing quote (v1's bug).
+[Container]
+Image=docker.io/library/busybox
+HealthCmd=python3 -c "import urllib.request as u; u.urlopen(\"http://127.0.0.1:1/\")"

@@ -1,0 +1,9 @@
+# Installs a newer hostd and rolls it back if it does not come up (/usr/lib/hostd/update).
+[Unit]
+Description=Update hostd, rolling back if the new version is not healthy
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/hostd/update
