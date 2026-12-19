@@ -1,0 +1,16 @@
+# JupyterLab with real-time collaboration (jupyter-collaboration): several
+# people open the same notebook and see each other's edits and cursors. It
+# runs as one hostd compose app (a container built from the Jupyter
+# Docker Stacks scipy image), with its notebooks in a named volume. Everyone
+# who knows the token can open the lab, so set it first:
+#   hostctl secret set jupyter-token        (reads the token from standard input)
+description = "JupyterLab with real-time collaboration (container, port 8888)"
+needs = ["compose"]
+root = false
+resources = ["apps/jupyter.toml"]
+files = [
+  { src = "compose.yaml", dest = "~/.config/hostd/apps/jupyter/compose.yaml", owner = "screen" },
+  { src = "Containerfile", dest = "~/.config/hostd/apps/jupyter/Containerfile", owner = "screen" },
+]
+rescan = true
+keeps = "the notebooks stay in the container volume hostd-jupyter_work; the secret jupyter-token stays"

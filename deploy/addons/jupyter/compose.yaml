@@ -1,0 +1,21 @@
+# JupyterLab with real-time collaboration, as one hostd compose app. Notebooks
+# are in the named volume "work". The token (JUPYTER_TOKEN) comes from the
+# app file, from the secret jupyter-token: without one the lab would be open
+# to the whole network, so it does not start.
+services:
+  lab:
+    build:
+      context: .
+      dockerfile: Containerfile
+    image: localhost/hostd-jupyter:latest
+    restart: unless-stopped
+    ports:
+      - "${JUPYTER_PORT:-8888}:8888"
+    environment:
+      JUPYTER_TOKEN: ${JUPYTER_TOKEN:?set the secret jupyter-token (hostctl secret set jupyter-token)}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - work:/home/jovyan/work
+
+volumes:
+  work:

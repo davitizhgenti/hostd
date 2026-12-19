@@ -58,7 +58,7 @@ class SteamGames(unittest.TestCase):
         self.assertIn('name = "Portal \\"2\\""', body)
         self.assertIn('handoff = "SteamAppId=620"', body)
         self.assertIn('class = "steam_app_620"', body)
-        self.assertIn('"flatpak", "run", "com.valvesoftware.Steam", "steam://rungameid/620"', body)
+        self.assertIn('"flatpak", "run", "com.valvesoftware.Steam", "-gamepadui", "steam://rungameid/620"', body)
         self.assertIn('under = "steam"', body)
         self.assertIn('folder = "Games/Steam"', body)
         self.assertIn('requires = ["steam"]', body)

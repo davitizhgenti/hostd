@@ -43,7 +43,7 @@ class Dep:
 
 
 INSTANCES, APPS = "/v1/instances?all=true", "/v1/apps"
-SEAT, AUDIO, DISPLAY = "/v1/seat", "/v1/audio", "/v1/display"
+SEAT, AUDIO, DISPLAY, SLEEP = "/v1/seat", "/v1/audio", "/v1/display", "/v1/sleep"
 DEVICES, VERSION, ACTIONS = "/v1/devices", "/v1/version", "/v1/actions?limit=12"
 
 
@@ -61,7 +61,7 @@ def deps(source):
     if kind == "users":
         return [Dep(SEAT, tolerant=True)]
     if kind == "settings":
-        return [Dep(AUDIO, tolerant=True), Dep(DISPLAY)]
+        return [Dep(AUDIO, tolerant=True), Dep(DISPLAY), Dep(SLEEP, tolerant=True)]
     return [Dep(DEVICES, tolerant=True), Dep(VERSION), Dep(DISPLAY), Dep(ACTIONS)]
 
 
@@ -84,7 +84,8 @@ def build(source, answers, look, tokens):
         return views.users_page(seat.need()), ""
     if category.kind == "settings":
         audio = tolerated(answers[AUDIO], None)
-        return views.settings_page(audio, answers[DISPLAY].need(), look, tokens), ""
+        sleep = tolerated(answers[SLEEP], None)
+        return views.settings_page(audio, answers[DISPLAY].need(), look, tokens, sleep=sleep), ""
     devices = tolerated(answers[DEVICES], []) or []
     return views.status_page(answers[VERSION].need(), answers[DISPLAY].need(), answers[ACTIONS].need(), devices), ""
 

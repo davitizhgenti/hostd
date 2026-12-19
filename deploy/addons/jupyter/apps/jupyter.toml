@@ -1,0 +1,13 @@
+# Managed by hostd's jupyter add-on; changes here are overwritten.
+# JupyterLab with real-time collaboration, on http://<machine>:8888/. The
+# first start builds the image (a few minutes). The token is the secret
+# jupyter-token: hostctl secret set jupyter-token
+name      = "Jupyter"
+runner    = { type = "compose", file = "jupyter/compose.yaml" }
+restart   = "always"
+autostart = true
+env       = { JUPYTER_TOKEN = "{secret:jupyter-token}", JUPYTER_PORT = "8888", TZ = "UTC" }
+
+[health]
+http  = "http://127.0.0.1:8888/api"
+start = "600s"

@@ -19,6 +19,7 @@ REFRESH_ON = {
     sources.SEAT: ("seat.", "hostd."),
     sources.AUDIO: ("audio.", "hostd."),
     sources.DISPLAY: ("display.output", "display.mode", "display.power", "hostd."),
+    sources.SLEEP: ("sleep.", "hostd."),
     sources.VERSION: ("hostd.",),
     sources.ACTIONS: ("action.", "hostd."),
     sources.DEVICES: ("device.", "controller.", "hostd."),

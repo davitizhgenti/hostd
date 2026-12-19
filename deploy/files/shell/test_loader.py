@@ -97,7 +97,7 @@ class SourcesParity(unittest.TestCase):
         by_key = {c.key: [d.path for d in sources.deps(nav.Source(c))] for c in cats}
         self.assertEqual(by_key["apps"], ["/v1/instances?all=true", "/v1/apps"])
         self.assertEqual(by_key["users"], ["/v1/seat"])
-        self.assertEqual(by_key["settings"], ["/v1/audio", "/v1/display"])
+        self.assertEqual(by_key["settings"], ["/v1/audio", "/v1/display", "/v1/sleep"])
         self.assertEqual(by_key["status"], ["/v1/devices", "/v1/version", "/v1/display", "/v1/actions?limit=12"])
 
 
@@ -105,14 +105,14 @@ class SourcesParity(unittest.TestCase):
 OLD_REFRESH_ON = {
     "apps": ("instance.", "app.", "hostd.", "bus."),
     "users": ("seat.", "hostd."),
-    "settings": ("audio.", "display.output", "display.mode", "display.power", "hostd."),
+    "settings": ("audio.", "display.output", "display.mode", "display.power", "sleep.", "hostd."),
     "status": ("hostd.", "action.", "device.", "controller."),
 }
 EVENTS = ["instance.started", "instance.exited", "app.catalog.changed", "bus.lagged", "seat.switched", "audio.volume.changed",
           "audio.outputs.changed", "display.mode", "display.power", "display.output.changed", "display.focused",
           "display.pointer",
           "window.focus", "device.connected", "controller.connected", "action.applied", "action.failed", "hostd.connected",
-          "resource.applied", "deploy.done", "media.changed", "token.created", "scene.applied"]
+          "resource.applied", "deploy.done", "media.changed", "token.created", "scene.applied", "sleep.changed"]
 
 
 class Async:
@@ -276,7 +276,7 @@ class Events(unittest.TestCase):
     def test_the_stale_endpoints_are_asked_again_not_the_rest(self):
         _n, ld, hostd, _ = first_load()
         ld.refresh_categories(ld.on_event("audio.volume.changed"))
-        self.assertEqual(sorted(p for p, _ in hostd.queue), ["/v1/audio", "/v1/display"])
+        self.assertEqual(sorted(p for p, _ in hostd.queue), ["/v1/audio", "/v1/display", "/v1/sleep"])
 
     def test_the_current_category_waits_while_an_overlay_is_open(self):
         n, ld, _hostd, _ = first_load()

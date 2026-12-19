@@ -35,8 +35,10 @@ type Options struct {
 	TLS *tlsca.Authority
 	// Every is how often quiet.wait looks again (default 1s).
 	Every time.Duration
-	// Clock times quiet.wait (default: the real one).
+	// Clock times quiet.wait and sleep timers (default: the real one).
 	Clock clock.Clock
+	// Suspend suspends the machine when a sleep timer fires (default: logind over D-Bus).
+	Suspend func(context.Context) error
 	// Externals are the external modules hostd found when it started, and
 	// Reserved the names of the built-in modules: for the kind "module".
 	Externals []ExternalState
@@ -51,9 +53,12 @@ type Module struct {
 	actions *kit.Actions
 	reads   *kit.Reads
 
-	mu    sync.Mutex
-	core  sdk.Core
-	intro sdk.Introspector // nil until Start, and in tests that set none
+	mu         sync.Mutex
+	core       sdk.Core
+	intro      sdk.Introspector // nil until Start, and in tests that set none
+	sleepTimer clock.Timer
+	sleepAt    time.Time
+	sleepSeq   uint64
 }
 
 func New(o Options) *Module {
@@ -62,6 +67,9 @@ func New(o Options) *Module {
 	}
 	if o.Every == 0 {
 		o.Every = time.Second
+	}
+	if o.Suspend == nil {
+		o.Suspend = logindSuspend
 	}
 	m := &Module{o: o}
 	m.actions, m.reads = m.declare()
@@ -120,6 +128,14 @@ func (m *Module) declare() (*kit.Actions, *kit.Reads) {
 		Scope: sdk.ScopeRead, Timeout: sdk.Duration(time.Hour),
 		Route: &sdk.Route{Method: "POST", Path: "/v1/quiet"},
 		CLI:   &sdk.CLI{Alias: []string{"wait-quiet"}, Done: []string{"quiet"}}}, m.waitQuiet)
+	kit.On(t, sdk.ActionSpec{Type: "sleep.set", Description: "Schedule the machine to suspend after a duration",
+		Scope: sdk.ScopeAdmin, Keys: []sdk.KeyTemplate{"sleep"},
+		Route: &sdk.Route{Method: "POST", Path: "/v1/sleep"},
+		CLI:   &sdk.CLI{Alias: []string{"sleep"}, Done: []string{"Sleeping at {at:time} (in {remaining_seconds}s)"}}}, m.setSleep)
+	kit.On(t, sdk.ActionSpec{Type: "sleep.cancel", Description: "Cancel the active sleep timer",
+		Scope: sdk.ScopeAdmin, Keys: []sdk.KeyTemplate{"sleep"},
+		Route: &sdk.Route{Method: "DELETE", Path: "/v1/sleep"},
+		CLI:   &sdk.CLI{Alias: []string{"sleep cancel"}, Done: []string{"Sleep timer cancelled"}}}, m.cancelSleep)
 
 	r := kit.NewReads(Name)
 	kit.Serve(r, sdk.ReadSpec{Name: "tokens", Description: "The API tokens (never their secrets)", Path: "/v1/tokens", Scope: sdk.ScopeAdmin,
@@ -143,6 +159,10 @@ func (m *Module) declare() (*kit.Actions, *kit.Reads) {
 		CLI: &sdk.CLI{Empty: "nothing is running", Columns: []sdk.Column{{Title: "ACTION", Path: "id"}, {Title: "TYPE", Path: "type"},
 			{Title: "SOURCE", Text: []string{"{source.kind} ({source.name}) if source.name", "{source.kind}"}},
 			{Title: "SINCE", Path: "started", Format: "time"}}}}, m.running)
+	kit.Serve(r, sdk.ReadSpec{Name: "sleep", Description: "The active sleep timer, if any", Path: "/v1/sleep",
+		CLI: &sdk.CLI{Alias: []string{"sleep status"}, Done: []string{
+			"Sleeping at {at:time} ({remaining_seconds}s remaining) if active",
+			"No sleep timer set"}}}, m.sleep)
 	if m.o.TLS != nil {
 		kit.Serve(r, sdk.ReadSpec{Name: "tls", Path: "/v1/tls", Scope: sdk.ScopePublic,
 			Description: "The machine's CA (its fingerprint, which clients pin) and the certificate the API serves",
@@ -158,7 +178,7 @@ func (m *Module) Manifest() sdk.Manifest {
 		Name: Name, Version: "0.1.0",
 		// quiet.wait idle: whether someone is at the screen.
 		Uses:    []string{contract.DisplayModule},
-		Owns:    []string{"token.*", "quiet.*"},
+		Owns:    []string{"token.*", "quiet.*", "sleep.*"},
 		Kinds:   []sdk.KindSpec{moduleKind()},
 		Actions: m.actions.Specs(),
 		Reads:   m.reads.Specs(),
@@ -177,7 +197,10 @@ func (m *Module) Start(_ context.Context, c sdk.Core) error {
 	return nil
 }
 
-func (m *Module) Stop(context.Context) error { return nil }
+func (m *Module) Stop(context.Context) error {
+	m.stopSleep()
+	return nil
+}
 
 func (m *Module) Validate(ctx context.Context, a sdk.Action) error { return m.actions.Validate(ctx, a) }
 

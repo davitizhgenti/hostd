@@ -405,7 +405,7 @@ def mode_arg(m):
     return f"{m.get('width')}x{m.get('height')}" + (f"@{hz:g}" if hz else "")
 
 
-def settings_page(audio, display, look=None, tokens=None):
+def settings_page(audio, display, look=None, tokens=None, sleep=None):
     """Sound, the screen, and the background (look: background.load()'s
     setting; tokens: the design tokens, for its colors)."""
     rows = [Row("Sound", HEADER)]
@@ -448,6 +448,18 @@ def settings_page(audio, display, look=None, tokens=None):
     else:
         rows.append(Row("Turn the screen off", call=action("display.power", on=False), icon="power",
                         confirm="Turn the screen off? Any key or button turns it on again."))
+    sleep_active = bool(sleep and sleep.get("active"))
+    sleep_sheet = []
+    if sleep_active:
+        sleep_sheet.append(Row("Cancel timer", call=action("sleep.cancel"), icon="x"))
+    for label, dur in (("15 minutes", "15m"), ("30 minutes", "30m"), ("1 hour", "1h"), ("2 hours", "2h")):
+        sleep_sheet.append(Row(label, call=action("sleep.set", after=dur), icon="power"))
+    if sleep_active:
+        mins = max(1, (int(sleep.get("remaining_seconds") or 0) + 59) // 60)
+        sleep_val = f"in {mins} min"
+    else:
+        sleep_val = "Off"
+    rows.append(Row("Sleep timer", value=sleep_val, icon="power", sheet=sleep_sheet))
     if look is not None and tokens is not None:
         options = background.choices(look, tokens)
         now = next((t for t, s in options if s["mode"] == look["mode"]

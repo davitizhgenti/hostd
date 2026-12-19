@@ -303,6 +303,16 @@ class SettingsPage(unittest.TestCase):
     def test_power_asks(self):
         self.assertTrue(self.rows["Turn the screen off"].confirm)
 
+    def test_sleep_timer(self):
+        r = self.rows["Sleep timer"]
+        self.assertEqual(r.value, "Off")
+        self.assertEqual(r.sheet[0].call, views.action("sleep.set", after="15m"))
+        rows = {r.title: r for r in views.settings_page(AUDIO, DISPLAY, sleep={"active": True, "remaining_seconds": 900})}
+        active = rows["Sleep timer"]
+        self.assertEqual(active.value, "in 15 min")
+        self.assertEqual(active.sheet[0].title, "Cancel timer")
+        self.assertEqual(active.sheet[0].call, views.action("sleep.cancel"))
+
     def test_icons(self):
         self.assertEqual(self.rows["Volume"].icon, "volume-2")
         self.assertEqual(self.rows["Resolution"].icon, "monitor")

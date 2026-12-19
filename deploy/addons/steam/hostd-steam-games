@@ -184,7 +184,8 @@ def toml_string(s):
 
 
 def app_file(appid, name, extends="", tile="", banner="", about=""):
-    command = f'["flatpak", "run", "{STEAM_ID}", "steam://rungameid/{appid}"]'
+    # -gamepadui: if Steam is not up yet (or still starting), it comes up in Big Picture, not its desktop window.
+    command = f'["flatpak", "run", "{STEAM_ID}", "-gamepadui", "steam://rungameid/{appid}"]'
     # Extending Steam's shortcut keeps this file's ID (steam-<appid>); the
     # shortcut's own name still finds it.
     ident = ("id", f"steam-{appid}") if extends else ("", "")

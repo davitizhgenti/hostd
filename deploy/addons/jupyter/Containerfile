@@ -1,0 +1,4 @@
+# The Jupyter Docker Stacks scipy image plus jupyter-collaboration, which
+# turns on real-time collaboration in JupyterLab 4 (nothing else to enable).
+FROM quay.io/jupyter/scipy-notebook:latest
+RUN pip install --no-cache-dir jupyter-collaboration
