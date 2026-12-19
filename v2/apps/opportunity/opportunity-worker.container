@@ -1,8 +1,9 @@
-# The scheduler and its jobs, on the GPU: a compute job, so games wait while it runs one.
+# The scheduler and its jobs, on the GPU. Its model sits on the card all the time, so it is a
+# resident engine (X-Hostd-Gpu=none), not a job: games are not refused because of it.
 [Unit]
 Description=Opportunities: worker
 X-Hostd-Folder=Services/Opportunities
-X-Hostd-Gpu=compute
+X-Hostd-Gpu=none
 Requires=opportunity-solver.service
 After=opportunity-solver.service
 

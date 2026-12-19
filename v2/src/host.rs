@@ -3,6 +3,7 @@
 //! app's `requires` started first.
 
 use crate::catalog::{self, App, Catalog, Dirs, Gpu, Surface};
+use crate::gpu::Job;
 use crate::units::{UnitState, Units};
 use futures_util::future::BoxFuture;
 use serde_json::{Value, json};
@@ -15,7 +16,7 @@ use tokio::sync::{RwLock, broadcast};
 pub const CADDY: &str = "hostd-caddy.service";
 
 /// Lists the compute jobs on the GPU (real: `gpu::compute_jobs`).
-pub type GpuProbe = Arc<dyn Fn() -> BoxFuture<'static, Vec<String>> + Send + Sync>;
+pub type GpuProbe = Arc<dyn Fn() -> BoxFuture<'static, Vec<Job>> + Send + Sync>;
 
 /// Why an action was not done.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -142,7 +143,7 @@ impl<U: Units> Host<U> {
     pub async fn open(&self, id: &str) -> Result<(), Error> {
         let app = self.app(id).await?;
         if app.gpu == Gpu::Game
-            && let Some(job) = (self.gpu)().await.into_iter().next()
+            && let Some(job) = self.blocking_job().await
         {
             return Err(Error::GpuBusy(job));
         }
@@ -157,6 +158,16 @@ impl<U: Units> Host<U> {
             return crate::sys::focus(&app.window).await.map_err(Error::Failed);
         }
         self.start(&app).await
+    }
+
+    /// The first compute job that blocks a game: any, except the engines of services
+    /// marked `X-Hostd-Gpu=none` (they hold the card all the time, and are not jobs).
+    async fn blocking_job(&self) -> Option<String> {
+        let jobs = (self.gpu)().await;
+        let cat = self.catalog.read().await;
+        jobs.into_iter()
+            .find(|j| !cat.apps.values().any(|a| a.gpu == Gpu::None && j.unit.as_deref() == Some(a.unit.as_str())))
+            .map(|j| j.name)
     }
 
     async fn start(&self, app: &App) -> Result<(), Error> {

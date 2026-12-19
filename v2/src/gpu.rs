@@ -3,15 +3,31 @@
 //!
 //! A game is refused while a compute process (CUDA: training, a notebook
 //! kernel) runs on the card. Graphics processes (the compositor, a game) do
-//! not count. Without the tool (no NVIDIA card) nothing is refused.
+//! not count, nor do those of a service marked `X-Hostd-Gpu=none` (a resident
+//! engine). Without the tool (no NVIDIA card) nothing is refused.
 
 use crate::cmd;
 
-/// The compute processes on the card, by program name.
-pub async fn compute_jobs() -> Vec<String> {
-    cmd::run("nvidia-smi", &["--query-compute-apps=pid,process_name", "--format=csv,noheader"], None)
-        .await
-        .map_or_default(|out| parse_jobs(&out))
+/// A pure-compute process on the card (CUDA work: type `C` in `nvidia-smi pmon`; the
+/// compositor and games are graphics, `G` or `C+G`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Job {
+    /// The program's name.
+    pub name: String,
+    /// The systemd unit it runs in (a container's service), if it is in one.
+    pub unit: Option<String>,
+}
+
+/// The compute processes on the card now.
+pub async fn compute_jobs() -> Vec<Job> {
+    let Ok(out) = cmd::run("nvidia-smi", &["pmon", "-c", "1", "-s", "u"], None).await else { return Vec::new() };
+    parse_pmon(&out)
+        .into_iter()
+        .map(|(pid, name)| Job {
+            name,
+            unit: std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok().and_then(|c| unit_of(&c)),
+        })
+        .collect()
 }
 
 /// Video memory (used, total) in bytes, if there is an NVIDIA card.
@@ -22,12 +38,21 @@ pub async fn memory() -> Option<(u64, u64)> {
     parse_memory(&out)
 }
 
-fn parse_jobs(out: &str) -> Vec<String> {
+/// (pid, command) of every process of type `C` in `nvidia-smi pmon` output.
+fn parse_pmon(out: &str) -> Vec<(u32, String)> {
     out.lines()
-        .filter_map(|l| l.split_once(','))
-        .map(|(_, name)| name.trim().rsplit('/').next().unwrap_or_default().to_string())
-        .filter(|n| !n.is_empty())
+        .filter(|l| !l.trim_start().starts_with('#'))
+        .filter_map(|l| {
+            let f: Vec<&str> = l.split_whitespace().collect();
+            (f.len() >= 10 && f[2] == "C").then(|| Some((f[1].parse().ok()?, f[9..].join(" "))))?
+        })
         .collect()
+}
+
+/// The innermost `*.service` of a cgroup path (`.../app.slice/jupyter.service/libpod-...`).
+fn unit_of(cgroup: &str) -> Option<String> {
+    let path = cgroup.lines().last()?.rsplit(':').next()?;
+    path.split('/').rfind(|c| c.ends_with(".service") && !c.starts_with("user@")).map(String::from)
 }
 
 fn parse_memory(out: &str) -> Option<(u64, u64)> {
@@ -41,10 +66,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn jobs_by_program_name() {
-        assert_eq!(parse_jobs("4321, /usr/bin/python3\n99, ollama\n"), ["python3", "ollama"]);
-        assert_eq!(parse_jobs(""), Vec::<String>::new());
-        assert_eq!(parse_jobs("No running processes found\n"), Vec::<String>::new());
+    fn only_pure_compute_counts() {
+        let out = "# gpu pid type sm mem enc dec jpg ofa command\n# Idx # C/G % % % % % % name\n\
+                   0 1133 C+G 5 3 - - - - sway\n0 3420 G 12 9 - - - - python3\n0 3919 C - - - - - - python3.12\n";
+        assert_eq!(parse_pmon(out), [(3919, "python3.12".to_string())]);
+        assert_eq!(parse_pmon(""), Vec::<(u32, String)>::new());
+        assert_eq!(parse_pmon("No devices were found\n"), Vec::<(u32, String)>::new());
+    }
+
+    #[test]
+    fn the_unit_a_process_runs_in() {
+        let c =
+            "0::/user.slice/user-1000.slice/user@1000.service/app.slice/opportunity-worker.service/libpod-payload-ab\n";
+        assert_eq!(unit_of(c).as_deref(), Some("opportunity-worker.service"));
+        assert_eq!(unit_of("0::/user.slice/user-1000.slice/session-1.scope\n"), None);
+        assert_eq!(
+            unit_of("0::/user.slice/user-1000.slice/user@1000.service/app.slice/hostd-steam.service\n").as_deref(),
+            Some("hostd-steam.service")
+        );
+        assert_eq!(unit_of(""), None);
     }
 
     #[test]

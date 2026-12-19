@@ -4,6 +4,7 @@
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use hostd::catalog::Dirs;
+use hostd::gpu::Job;
 use hostd::host::{self, GpuProbe, Host};
 use hostd::units::{Error, UnitState, Units};
 use http_body_util::BodyExt;
@@ -77,7 +78,7 @@ struct World {
     _tmp: tempfile::TempDir,
     root: std::path::PathBuf,
     units: FakeUnits,
-    jobs: Arc<Mutex<Vec<String>>>,
+    jobs: Arc<Mutex<Vec<Job>>>,
     host: Arc<Host<FakeUnits>>,
 }
 
@@ -103,7 +104,7 @@ async fn world() -> World {
         quadlet: root.join("quadlet"),
     };
     let units = FakeUnits::default();
-    let jobs: Arc<Mutex<Vec<String>>> = Arc::default();
+    let jobs: Arc<Mutex<Vec<Job>>> = Arc::default();
     let j = jobs.clone();
     let gpu: GpuProbe = Arc::new(move || {
         let v = j.lock().expect("lock").clone();
@@ -192,7 +193,7 @@ async fn a_game_starts_its_launcher_first_in_big_picture() {
 #[tokio::test]
 async fn jobs_win_over_games() {
     let w = world().await;
-    w.jobs.lock().expect("lock").push("python3".into());
+    w.jobs.lock().expect("lock").push(Job { name: "python3".into(), unit: None });
     let (s, body) = call(&w, "POST", "/v1/apps/steam-portal-2/open").await;
     assert_eq!(s, StatusCode::CONFLICT);
     assert_eq!(body["error"], json!({"code": "gpu_busy", "message": "GPU busy: python3"}));
@@ -324,4 +325,24 @@ async fn opening_a_running_window_app_does_not_start_it_twice() {
     let before = w.units.log().len();
     call(&w, "POST", "/v1/apps/org.chromium.Chromium/open").await; // brings it forward (no sway here: an error)
     assert_eq!(w.units.log().len(), before, "no second unit");
+}
+
+/// A resident engine (a service marked X-Hostd-Gpu=none) holds the card all the time: it is not a job.
+#[tokio::test]
+async fn a_resident_engine_does_not_block_games_but_other_jobs_do() {
+    let w = world().await;
+    put(&w.root, "quadlet/engine/engine.container", "[Unit]\nDescription=Engine\n[Container]\nImage=x\n");
+    w.host.rescan().await;
+    w.jobs.lock().expect("lock").push(Job { name: "python3.12".into(), unit: Some("engine.service".into()) });
+    let (s, _) = call(&w, "POST", "/v1/apps/steam-portal-2/open").await;
+    assert_eq!(s, StatusCode::OK, "the engine's own process is ignored");
+    call(&w, "POST", "/v1/instances/steam-portal-2/close").await;
+    w.jobs.lock().expect("lock").push(Job { name: "train.py".into(), unit: None });
+    let (s, body) = call(&w, "POST", "/v1/apps/steam-portal-2/open").await;
+    assert_eq!((s, body["error"]["message"].as_str()), (StatusCode::CONFLICT, Some("GPU busy: train.py")));
+    // a job inside a service marked compute blocks too
+    w.jobs.lock().expect("lock").clear();
+    w.jobs.lock().expect("lock").push(Job { name: "kernel".into(), unit: Some("lab.service".into()) });
+    let (s, _) = call(&w, "POST", "/v1/apps/steam-portal-2/open").await;
+    assert_eq!(s, StatusCode::CONFLICT);
 }

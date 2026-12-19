@@ -110,7 +110,11 @@ plugged in) that starts a service running `hostctl` or a scene.
 ## GPU
 
 Everything runs on the NVIDIA card, and jobs win: a game (`X-Hostd-Gpu=game`)
-is refused while a compute process runs on the card, and the menu says which.
+is refused while a CUDA process runs on the card (`nvidia-smi pmon` type `C`; the
+compositor and games are graphics, `G` or `C+G`), and the menu says which. A service
+marked `X-Hostd-Gpu=none` is a resident engine (Opportunities' worker keeps its model on
+the card): its processes are not jobs. Jupyter, marked `compute`, counts while a kernel
+uses CUDA.
 A container gets the card by mounting the driver's libraries and the
 `/dev/nvidia*` devices (see `apps/jupyter/jupyter.container`: no extra package,
 and symlinked libraries need no edit when the driver updates). A GTX 1050 Ti
