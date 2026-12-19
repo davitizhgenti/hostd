@@ -26,11 +26,28 @@ def podman_version():
     return (int(m.group(1)), int(m.group(2))) if m else ()
 
 
-def main():
-    if not os.path.exists(QUADLET) or podman_version() < (5, 2):
+def usable():
+    return os.path.exists(QUADLET) and podman_version() >= (5, 2)
+
+
+def selftest():
+    """The check must catch a broken folder (v1's quoting bug): run it on
+    tests/bad-apps and require it to fail."""
+    if not usable():
+        print("check-apps: self-test skipped (needs Podman 5.2+ and its Quadlet generator)")
+        return 0
+    if main(["check-apps", str(ROOT / "tests" / "bad-apps")]) == 0:
+        print("check-apps: SELF-TEST FAILED: tests/bad-apps passed, so the check catches nothing")
+        return 1
+    print("check-apps: self-test ok (the broken folder is caught)")
+    return 0
+
+
+def main(argv):
+    if not usable():
         print("check-apps: skipped (needs Podman 5.2+ and its Quadlet generator)")
         return 0
-    base = pathlib.Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / "apps"
+    base = pathlib.Path(argv[1]).resolve() if len(argv) > 1 else ROOT / "apps"
     folders = sorted(p for p in base.iterdir() if p.is_dir())
     env = dict(os.environ, QUADLET_UNIT_DIRS=":".join(map(str, folders)))
     run = subprocess.run([QUADLET, "-dryrun", "-user"], capture_output=True, text=True, env=env)
@@ -55,4 +72,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(selftest() if sys.argv[1:] == ["--selftest"] else main(sys.argv))

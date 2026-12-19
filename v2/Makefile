@@ -54,7 +54,7 @@ clean:
 
 apps:
 	python3 scripts/check-apps.py
-	! python3 scripts/check-apps.py tests/bad-apps >/dev/null  # the check catches a broken one
+	python3 scripts/check-apps.py --selftest  # and it does catch a broken one
 
 # The shell's screens in its Qt test container (shell/screen/Containerfile):
 # behaviour, layout at every size, golden images, the daemon client.
