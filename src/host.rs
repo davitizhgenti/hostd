@@ -151,7 +151,10 @@ impl<U: Units> Host<U> {
             let r = self.app(req).await?;
             if self.state(&r).await != Some(UnitState::Running) {
                 self.start(&r).await?;
-                self.wait_running(&r).await;
+                if !self.wait_running(&r).await {
+                    // Starting the game anyway would bring its launcher up in the wrong mode (Steam's desktop window).
+                    return Err(Error::Failed(format!("{} did not start, so {} was not started", r.name, app.name)));
+                }
             }
         }
         if app.surface == Surface::Window && self.state(&app).await == Some(UnitState::Running) {
@@ -180,14 +183,17 @@ impl<U: Units> Host<U> {
         Ok(())
     }
 
-    async fn wait_running(&self, app: &App) {
+    /// Waits up to five seconds for `app` to run; false if it failed or did not come up.
+    async fn wait_running(&self, app: &App) -> bool {
         for _ in 0..50 {
             self.refresh().await;
-            if self.state(app).await == Some(UnitState::Running) {
-                return;
+            match self.state(app).await {
+                Some(UnitState::Running) => return true,
+                Some(UnitState::Failed) => return false,
+                _ => tokio::time::sleep(Duration::from_millis(100)).await,
             }
-            tokio::time::sleep(Duration::from_millis(100)).await;
         }
+        false
     }
 
     /// Stops `id`'s instance (a window app's `X-Hostd-Stop` runs first).

@@ -17,6 +17,8 @@ use tower::ServiceExt;
 
 #[derive(Default, Clone)]
 struct FakeUnits {
+    /// Units that fail the moment they start (a launcher that dies).
+    dies: Arc<Mutex<Vec<String>>>,
     states: Arc<Mutex<BTreeMap<String, UnitState>>>,
     log: Arc<Mutex<Vec<String>>>,
 }
@@ -37,7 +39,8 @@ impl FakeUnits {
 impl Units for FakeUnits {
     async fn start_transient(&self, unit: &str, _d: &str, exec: &[String], stop: &[String]) -> Result<(), Error> {
         self.log.lock().expect("lock").push(format!("transient {unit} {} | {}", exec.join(" "), stop.join(" ")));
-        self.set(unit, Some(UnitState::Running));
+        let dies = self.dies.lock().expect("lock").iter().any(|d| d == unit);
+        self.set(unit, Some(if dies { UnitState::Failed } else { UnitState::Running }));
         Ok(())
     }
     async fn start(&self, unit: &str) -> Result<(), Error> {
@@ -345,4 +348,19 @@ async fn a_resident_engine_does_not_block_games_but_other_jobs_do() {
     w.jobs.lock().expect("lock").push(Job { name: "kernel".into(), unit: Some("lab.service".into()) });
     let (s, _) = call(&w, "POST", "/v1/apps/steam-portal-2/open").await;
     assert_eq!(s, StatusCode::CONFLICT);
+}
+
+/// v1's failure on core: the launcher died, and the game was started anyway (Steam in its desktop window).
+#[tokio::test]
+async fn a_game_is_not_started_when_its_launcher_does_not_come_up() {
+    let w = world().await;
+    w.units.dies.lock().expect("lock").push("hostd-com.valvesoftware.Steam.service".into());
+    let (s, body) = call(&w, "POST", "/v1/apps/steam-portal-2/open").await;
+    assert_eq!(s, StatusCode::BAD_GATEWAY);
+    assert_eq!(body["error"]["message"], "Steam did not start, so Portal 2 was not started");
+    assert!(
+        !w.units.log().iter().any(|l| l.contains("hostd-steam-portal-2.service")),
+        "the game must not be started: {:?}",
+        w.units.log()
+    );
 }
