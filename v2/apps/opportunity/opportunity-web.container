@@ -12,8 +12,8 @@ Network=opportunity.network
 PublishPort=127.0.0.1:8480:8480
 Environment=OPP_AUTH=none
 Secret=opp-contact,type=env,target=OPP_CONTACT
-Volume=opportunity-config:/config
-Volume=opportunity-data:/data
+Volume=hostd-opportunity_config:/config
+Volume=hostd-opportunity_data:/data
 HealthCmd=python -c 'import urllib.request as u; u.urlopen("http://127.0.0.1:8480/healthz", timeout=4)'
 HealthInterval=30s
 HealthStartPeriod=40s

@@ -12,8 +12,9 @@ within a second, creates the secrets it names, and reloads Caddy.
 
 Before the first start:
 
-- GPU containers need NVIDIA's CDI spec: install `nvidia-container-toolkit`
-  (NVIDIA's apt repository); the hostd package then writes `/etc/cdi/nvidia.yaml`.
+- GPU containers get the card the way v1 gave it (the driver's libraries and the
+  `/dev/nvidia*` devices, no extra package). The volumes are v1's
+  (`hostd-opportunity_*`, `hostd-jupyter_work`): the data carries over.
 - `jupyter` builds its image from `Containerfile` (`jupyter-build.build`).
 - `opportunity` needs its images (`deploy/container/build.sh` in its own
   repository) and a contact address: `printf you@example.org | podman secret create opp-contact -`.

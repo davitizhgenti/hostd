@@ -10,8 +10,17 @@ Image=jupyter-build.build
 ContainerName=jupyter
 PublishPort=127.0.0.1:8888:8888
 Secret=jupyter-token,type=env,target=JUPYTER_TOKEN
-Volume=jupyter-work:/home/jovyan/work
-AddDevice=nvidia.com/gpu=all
+Volume=hostd-jupyter_work:/home/jovyan/work
+# The GPU, as v1 did it (no NVIDIA toolkit needed): the driver's libraries (symlinks, so a
+# driver update needs no edit) and the card's devices. The uvm devices come from the nvidia_uvm
+# module, which nvidia-modprobe (setuid, below) loads before each start: passed as raw arguments,
+# because Quadlet would drop a device that is missing when it generates the unit.
+Volume=/usr/lib/x86_64-linux-gnu/libcuda.so.1:/usr/lib/x86_64-linux-gnu/libcuda.so.1:ro
+Volume=/usr/lib/x86_64-linux-gnu/libnvidia-ml.so.1:/usr/lib/x86_64-linux-gnu/libnvidia-ml.so.1:ro
+AddDevice=/dev/nvidia0
+AddDevice=/dev/nvidiactl
+AddDevice=/dev/nvidia-modeset
+PodmanArgs=--device /dev/nvidia-uvm --device /dev/nvidia-uvm-tools
 HealthCmd=python3 -c 'import urllib.request as u; u.urlopen("http://127.0.0.1:8888/api", timeout=4)'
 HealthInterval=30s
 HealthStartPeriod=120s
@@ -19,6 +28,7 @@ Notify=healthy
 
 [Service]
 ExecStartPre=-/usr/lib/hostd/netns-check
+ExecStartPre=-/usr/bin/nvidia-modprobe -u -c=0
 Restart=always
 TimeoutStartSec=900
 

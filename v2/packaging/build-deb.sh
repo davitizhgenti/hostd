@@ -45,7 +45,6 @@ Depends: systemd, dbus-user-session, podman (>= 5.0), caddy, iproute2, wireplumb
  python3-pyside6.qtquick, python3-pyside6.qtnetwork, qml6-module-qtquick, qml6-module-qtquick-window,
  qml6-module-org-kde-layershell, qt6-wayland, qt6-svg-plugins, fonts-inter
 Recommends: input-remapper, nvidia-smi
-Suggests: nvidia-container-toolkit
 Description: glue between desktop apps, Podman Quadlet services, systemd and a TV menu
  hostd lists desktop entries and Quadlet containers, starts them as systemd
  units, refuses games while a GPU job runs, and serves the TV shell.
@@ -58,8 +57,6 @@ if [ "$1" = configure ]; then
     systemctl --global enable hostd.service hostd-caddy.service >/dev/null
     systemctl enable hostd-update.timer >/dev/null 2>&1 || true
     if [ -d /run/systemd/system ]; then systemctl start hostd-update.timer || true; fi
-    # GPU containers (AddDevice=nvidia.com/gpu=all) need NVIDIA's CDI spec.
-    if command -v nvidia-ctk >/dev/null; then nvidia-ctk cdi generate --quiet --output=/etc/cdi/nvidia.yaml || true; fi
     # The system Caddy of Debian's package is not used: hostd's runs per user.
     if [ -d /run/systemd/system ]; then systemctl disable --now caddy.service >/dev/null 2>&1 || true; fi
 fi

@@ -30,10 +30,6 @@ podman rm -af    # v1's compose containers; their volumes stay until you remove 
 ## On core, as an admin with sudo: v2 in
 
 ```sh
-# NVIDIA's container toolkit (CDI for GPU containers), from NVIDIA's apt repository:
-# https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html
-sudo apt install nvidia-container-toolkit
-
 # Every root step of v2, then the user's services without a login.
 sudo apt install ./hostd_2.0.0~alpha.1_amd64.deb
 sudo loginctl enable-linger serve

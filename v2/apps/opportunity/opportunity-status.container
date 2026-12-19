@@ -9,8 +9,8 @@ ContainerName=opportunity-status
 Network=opportunity.network
 PublishPort=127.0.0.1:8481:8481
 Environment=OPP_CONFIG=/config/pipeline.yaml
-Volume=opportunity-config:/config
-Volume=opportunity-data:/data
+Volume=hostd-opportunity_config:/config
+Volume=hostd-opportunity_data:/data
 
 [Service]
 ExecStartPre=-/usr/lib/hostd/netns-check

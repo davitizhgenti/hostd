@@ -111,10 +111,10 @@ plugged in) that starts a service running `hostctl` or a scene.
 
 Everything runs on the NVIDIA card, and jobs win: a game (`X-Hostd-Gpu=game`)
 is refused while a compute process runs on the card, and the menu says which.
-Containers get the card with `AddDevice=nvidia.com/gpu=all`, which needs
-NVIDIA's CDI spec: install `nvidia-container-toolkit` from NVIDIA's apt
-repository; the package then writes `/etc/cdi/nvidia.yaml` (and the toolkit
-keeps it current). A GTX 1050 Ti (Pascal) stays on driver 580 and CUDA 12.x.
+A container gets the card by mounting the driver's libraries and the
+`/dev/nvidia*` devices (see `apps/jupyter/jupyter.container`: no extra package,
+and symlinked libraries need no edit when the driver updates). A GTX 1050 Ti
+(Pascal) stays on driver 580 and CUDA 12.x.
 
 ## Updates
 
