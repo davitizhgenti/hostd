@@ -66,7 +66,7 @@ https://{$HOSTD_NAME}:8889 {
 
 Each web app gets its own port of `<machine>.local` (mDNS, so every device
 on the LAN finds it with no DNS server). `{$HOSTD_NAME}` is the machine's
-`<hostname>.local`. Ready-made folders for Jupyter and Opportunities are in
+`<hostname>.local`. A ready-made folder for Jupyter is in
 `apps/`.
 
 hostd notices the folder within a second: systemd is reloaded, the secret
@@ -112,8 +112,8 @@ plugged in) that starts a service running `hostctl` or a scene.
 Everything runs on the NVIDIA card, and jobs win: a game (`X-Hostd-Gpu=game`)
 is refused while a CUDA process runs on the card (`nvidia-smi pmon` type `C`; the
 compositor and games are graphics, `G` or `C+G`), and the menu says which. A service
-marked `X-Hostd-Gpu=none` is a resident engine (Opportunities' worker keeps its model on
-the card): its processes are not jobs. Jupyter, marked `compute`, counts while a kernel
+marked `X-Hostd-Gpu=none` is a resident engine (a service that keeps a model on
+the card all the time): its processes are not jobs. Jupyter, marked `compute`, counts while a kernel
 uses CUDA.
 A container gets the card by mounting the driver's libraries and the
 `/dev/nvidia*` devices (see `apps/jupyter/jupyter.container`: no extra package,

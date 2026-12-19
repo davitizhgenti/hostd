@@ -42,16 +42,13 @@ sudo loginctl enable-linger serve
 echo 'include /usr/share/hostd/sway.conf' >> ~/.config/sway/config
 
 # The services, from v2/apps (copy the folders), and their one hand-set secret.
-cp -r apps/jupyter apps/opportunity ~/.config/containers/systemd/
-printf you@example.org | podman secret create opp-contact -
-# Opportunities' images come from its own repository: deploy/container/build.sh
+cp -r apps/jupyter ~/.config/containers/systemd/
 
 # The controller: input-remapper, Guide → Super, pad → arrows, A → Enter, B → Escape.
 ```
 
 Then reboot three times. After each: `hostctl ps` lists Steam's and the
-services' state, `hostctl problems` is `[]`, `https://core.local:8889` and
-`https://core.local:8443` answer (trust Caddy's root once per device:
+services' state, `hostctl problems` is `[]`, `https://core.local:8889` answers (trust Caddy's root once per device:
 `~/.local/share/caddy/pki/authorities/local/root.crt`), a game refuses to start
 while a CUDA job runs, and the menu shows Jupyter's token in its options.
 

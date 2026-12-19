@@ -44,10 +44,10 @@ as_screen 'hostctl problems' | grep -q '^\[\]' || fail "problems listed: $(as_sc
 
 step "the shipped app folders: Quadlet reads them, health checks are valid sh, hostd lists them, Caddy accepts their sites"
 run "python3 /src/scripts/check-apps.py /src/apps" || fail "check-apps"
-as_screen 'cp -r /src/apps/jupyter /src/apps/opportunity ~/.config/containers/systemd/'
+as_screen 'cp -r /src/apps/jupyter ~/.config/containers/systemd/'
 wait_for "as_screen 'hostctl apps | grep -q \"^jupyter .*compute\"'" || fail "the app folders are not listed"
 as_screen 'hostctl problems' | grep -q '^\[\]' || fail "problems listed: $(as_screen 'hostctl problems')"
-as_screen 'systemctl --user cat jupyter.service opportunity-web.service' >/dev/null || fail "no units generated for the app folders"
+as_screen 'systemctl --user cat jupyter.service jupyter-build-build.service' >/dev/null || fail "no units generated for the app folders"
 as_screen 'HOSTD_NAME=core.local caddy validate --config /usr/share/hostd/Caddyfile --adapter caddyfile' >/dev/null 2>&1 \
     || { as_screen 'HOSTD_NAME=core.local caddy validate --config /usr/share/hostd/Caddyfile --adapter caddyfile' >&2; fail "Caddy refuses the sites"; }
 wait_for "as_screen 'systemctl --user is-active hostd-caddy.service'" || fail "hostd-caddy.service is not active"

@@ -1,3 +1,0 @@
-# The Opportunities containers' own network: they find each other by name.
-[Network]
-NetworkName=opportunity
