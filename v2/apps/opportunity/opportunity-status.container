@@ -8,6 +8,8 @@ Image=localhost/opportunity:hostd
 ContainerName=opportunity-status
 Network=opportunity.network
 PublishPort=127.0.0.1:8481:8481
+# The image's own health check probes the web port, not this one: off, or it is "unhealthy" forever.
+HealthCmd=none
 Environment=OPP_CONFIG=/config/pipeline.yaml
 Volume=hostd-opportunity_config:/config
 Volume=hostd-opportunity_data:/data
