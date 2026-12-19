@@ -1,48 +1,170 @@
-# hostd: status and what is left
+# hostd v2 plan
 
-Updated 2026-11-13. The history of every earlier plan (the 1.0 work items, the installer in Go, the root-free replan, the screen-sharing attempts) is in git: `git log -- plan.md`.
+hostd v2 is glue. Standard tools do the work; hostd connects them only where
+nothing else can. This file is the reference for every v2 change; a change that
+contradicts it updates this file first (as a decision record, below).
 
-## Where it is
+## Status (2026-12-19)
 
-- hostd's core is generic: modules (display, apps, audio, automation, deploy, external ones in any language) over one resource model (apps, scenes, rules, scripts, modules in `~/.config/hostd/`), a manifest-driven `hostctl`, signed automatic updates.
-- **hostd never runs as root.** One OS user per system; `hostd-setup` run as that user installs and updates in the home folder. Root is only for `hostd-admin` (prepare, root add-ons, users, seats), kept separate on purpose.
-- **Seats:** the screen, keyboard and controllers belong to one user's session at a time (logind, one VT per user); the `seats` add-on has the root helper that switches (`hostctl seat switch USER`). Other users' sessions start on demand, never at boot. greetd retries its automatic login every 5 seconds, so a Sway that died at boot does not leave a dark screen.
-- Add-ons: flatpak, controllers, nvidia, compose, wireguard, tailscale, seats, steam, chromium, dolphin.
-- **Released:** v0.2.0 (2026-11-12). Seat switching tested on core, both ways, from core and from the laptop.
+M0–M4 are built and their exit checks pass: `make check` (Rust and shell gates,
+3k/6k budget, app folders), `make live` (the daemon on a real user systemd),
+`make e2e` (the package on a clean Debian 13 booted with systemd: install, apps,
+Quadlet services, Caddy, update and rollback, reboot, removal), `make screen`
+(the shell's screens). The repository is v2 only: v1 (Go) is on the `v1` branch
+and the tag `v1-final`. M5, the cutover on core, is `docs/cutover.md`. Where the
+build refined this plan, `docs/decisions/` says how and why.
 
-## The shell and the design system (2026-11-13)
+## 1. Principle
 
-One design for everything hostd draws (docs/design.md). `hostd-shell` (PySide6, Qt Quick) is one process for the menu, the background behind the apps, notices and the OSD; Python holds the state and the behaviour (a Qt-free core, an async client, typed QObjects; docs/design.md), QML only draws it. The menu stays hostd's app `hostd-menu`: its command `hostd-shell menu` asks the shell to show the menu and runs until it closes, and the window's app_id (`[match]`) makes it the instance's. The layout follows one grid (`Place.qml`) like the PSP's XMB; tokens (`deploy/files/shell/tokens.toml`) generate a typed `Theme.qml`. `make test-shell` holds it: the layout contract at three sizes, golden images, behaviour, contrast on every background, qmllint, and a live Wayland check. Review renders locally in `test/shell/out/index.html`.
+Before adding anything, ask in this order:
 
-## Screen sharing: tried, dropped
+1. Does a standard tool already do it? Use the tool.
+2. Can a file in a standard format express it? Write the file.
+3. Only then write code, and keep it small.
 
-Sunshine/Moonlight, UxPlay, scrcpy, lan-mouse and RDP were all tried on core. Every route was heavy or slow: GNOME Remote Desktop encodes on the CPU (its VA-API check wants the regular encode entrypoint, the laptop's Intel chip only offers the low-power one), Sunshine is fast but needs software on the PC, core has no Wi-Fi so Miracast is impossible. Left from that work: the menu scales with the screen height, `[display.outputs.NAME] mode`, the mouse pointer hiding after 2 seconds, the seats add-on. Wireless without software on core would need a wireless-display dongle on the projector.
+Every own module states in its doc comment the two things it connects. A module
+that connects nothing is deleted.
 
-## Needs the user
+## 2. Decisions
 
-- **The shell on core:** it needs the Qt packages (`sudo hostd-admin prepare`); not yet seen on the projector.
-- **Two controllers on core:** hold Guide on each to confirm only that pad is grabbed.
-- `make test-e2e` (the VM test, about 10 minutes) and `mkdocs build --strict` after these changes.
+| Topic | Decision |
+| --- | --- |
+| Base OS | Debian 13 (NixOS considered and dropped: the problem is hostd's code, not the OS) |
+| Strategy | Clean rewrite; v1 stays on its own branch (`v1`) and core ran it until the cutover |
+| Daemon | Rust: errors and states must be handled, no nil, no data races |
+| TV shell | Python + QML, a view only, strict type checking; golden-image tests carry over |
+| Users | Just me, home LAN only |
+| Cut from v1 | Seats/user switching, deploy module, add-on system, podman-compose, hostd-setup/hostd-admin, own CA, scoped tokens, own controller input code, rule engine, demo module |
+| GPU | Everything on the NVIDIA card; jobs win: a game is refused while a GPU job runs, and the menu says which job |
+| Updates | Signed apt repository; a health check after each update downgrades on failure |
 
-## Decoupling (2026-11-24, not pushed)
+Who does what:
 
-Done: one exec runner (`internal/execx`) and one connection per message bus (`internal/dbusx`); the seat from logind over D-Bus; every module's actions in a typed `kit.Actions` table (schemas from Go types); `sdk.ReadRef` for reads between modules; `Manifest.Uses`, enforced; `contract` is names and types only; `api` and `resources` take interfaces; resource files are locked, versioned and audited like actions.
+| Concern | Done by | Own code |
+| --- | --- | --- |
+| Window apps | Standard `.desktop` files, plus `X-Hostd-*` keys (`X-Hostd-Gpu=game`) | none (a format) |
+| Services, containers | Podman Quadlet `.container` / `.volume` files, plus `X-Hostd-*` keys in `[Unit]` | none (a format) |
+| Steam games | The `.desktop` files Steam writes in its Flatpak sandbox; hostd launches them with `-gamepadui` and keeps Steam running | tiny |
+| Running, restarting, logs, health, boot order | systemd and Podman (`HealthCmd`, `Notify=healthy`, network-online wait) | none |
+| HTTPS and routes | Caddy imports `~/.config/hostd/apps/*/Caddyfile`; a systemd `.path` unit reloads Caddy when they change; `tls internal` (Caddy's CA) | none (2 unit files) |
+| API from the phone | Caddy, with basic auth, in front of hostd's unix socket | none |
+| CLI from the laptop | `ssh core hostctl ...`: a thin client over the unix socket, authenticated by SSH | small |
+| Secrets | Podman secrets (`Secret=` in Quadlet); hostd creates a missing one named by `X-Hostd-Secret` and shows it in the menu | small |
+| Controller in the menu | input-remapper (or equivalent) maps pads to keys; the shell handles keys only | none |
+| Scenes | Executable scripts in `~/.config/hostd/scenes/` that call hostctl | none |
+| Rules | systemd units triggered by udev, `.path` or `.timer` | none |
+| Display, audio | `swaymsg`, `wpctl`, called directly | small |
+| GPU rule | NVML compute-process check before starting an `X-Hostd-Gpu=game` app | small |
+| Root setup | One `hostd` .deb: packages, NVIDIA driver 580 + container toolkit, Caddy, sysctl, udev, linger | none (packaging) |
+| Updates | apt verifies the signed repository; a short script health-checks and downgrades | short script |
 
-Next, in order: external modules with kinds and facets over the protocol; `config.follow` into the core; an `input` module out of display (and holoplot/go-evdev); split `apps/instances.go`, runners as plug-ins, a `gateway` module for deploy's proxy and webhooks; a public Go client generated from `docs/openapi.json` (oapi-codegen) and one Python `hostd` package (client, events, `hostd.module` for external modules); the shell's `Shell` split, updated by events, the app tree from a daemon read.
+## 3. What hostd owns
 
-Left as they are, on purpose: the app runner and resource store's retry and watch loops (each is short and different; a shared helper would add indirection, not remove duplication); `sdk.SchemaOf` (its tags are the SDK's); `apps/names.go`; `contract.InstanceFromUnit`'s add-on unit names (going away needs the add-on units renamed on core, best done with Steam's list as an external module).
+At most 3k lines of Rust, plus the shell (at most 6k).
 
-## Code not done
+| Module | Connects |
+| --- | --- |
+| `catalog` | `.desktop` + Quadlet files → one list of apps |
+| `launch` | that list → systemd (transient units over D-Bus with zbus for window apps; `systemctl --user` for Quadlet units) |
+| `state` | systemd unit signals → one event stream on the unix-socket API |
+| `gpu` | NVML → refusing a game launch while a compute job runs |
+| `secrets` | `X-Hostd-Secret` → Podman secrets, and their values → the menu |
+| `hostctl` | the terminal → the unix-socket API |
 
-- `config.follow` is in `deploy`; it belongs in the core as `resources.follow`.
-- Instance lifecycle: one state machine with timeouts on every edge; split `modules/apps/instances.go` and display's large `Module`; runners as plug-ins.
-- Protocol: manifest `Hooks` to `Webhooks`.
-- Devices: per-seat presence; no `input` module split out of display.
-- Add-ons: Steam's game list is a Python script with systemd path/timer units (should be an external module); `hostd-admin user add` still runs the whole install from root; Jupyter and Pterodactyl were removed (git history).
+## 4. Architecture
 
-## Known limits
+```
+laptop ── ssh ──> hostctl ─┐
+phone ── HTTPS ──> Caddy ──┼──> hostd (unix socket) ──> systemd / Podman ──> apps
+                     │     │        │  reads                    ▲
+                     │     │        ▼                           │
+                     │     │   ~/.config/hostd/apps/  ── Quadlet files ─┘
+                     │     │   + .desktop files (incl. Steam's)
+                     └─────┼── imports apps/*/Caddyfile ──> web apps
+TV: sway ── shell (view) ──┘
+```
 
-- Key bindings are the same for every keyboard (Sway does not say which keyboard).
-- A changed `modules/<name>.toml` takes effect at the next hostd start.
-- Player slots are saved, but a controller away from hostd's start can lose its slot to a newcomer.
-- Coverage-floor exceptions: `internal/fsx` (55%) and the conformance suite (75%), with reasons in `scripts/coverage-floors.txt`.
+Adding Jupyter: drop `apps/jupyter/` in place. `catalog` sees the Quadlet file;
+`secrets` creates `jupyter-token` because the file names it; systemd starts the
+container (Podman waits for the network and runs the health check); the `.path`
+unit reloads Caddy, which serves `https://jupyter.core.lan`; `state` sends an
+event and the menu shows "Jupyter · running" with its token.
+
+Starting a game during a training run: `gpu` finds a compute process on the
+NVIDIA card through NVML, refuses the launch, and the menu shows
+"GPU busy: <job>".
+
+## 5. App folders
+
+```
+~/.config/hostd/apps/jupyter/
+├── jupyter.container   # Quadlet: Image=, PublishPort=, Secret=, HealthCmd=, Notify=healthy
+│                       # [Unit] X-Hostd-Secret=jupyter-token  X-Hostd-Gpu=compute
+├── Caddyfile           # jupyter.core.lan { tls internal; reverse_proxy 127.0.0.1:8888 }
+└── jupyter.desktop     # optional: name and icon in the menu
+```
+
+Steam needs no folder: its games' `.desktop` files are found where Steam writes
+them (v1 already reads them: `modules/apps/catalog/desktop.go`). Unknown
+`X-Hostd-*` keys are an error with the file and line.
+
+## 6. Guardrails (CI blocks merging if any fails)
+
+- Rust: `cargo clippy -- -D warnings -W clippy::pedantic`, `#![forbid(unsafe_code)]`
+  in every crate, `cargo-deny` (FOSS licences only, advisories, no duplicates),
+  `cargo nextest`, coverage floor 80% (`cargo-llvm-cov`), `cargo-mutants --in-diff`
+  on changed code, `proptest` and `cargo-fuzz` for the `.desktop`/Quadlet key parsing.
+- Python shell: `pyright --strict`, `ruff`, golden-image tests.
+- Size budget, measured with `tokei`: at most 3k lines of Rust and 6k of shell.
+  Going over needs a decision record.
+- Every own module's doc comment names what it connects (checked in CI).
+- End to end: CI installs the .deb on a clean Debian 13 VM, reboots, and checks
+  that hostd, Caddy, the shell and every bundled app come up healthy.
+- `CLAUDE.md`: the check commands, "failing test first for every bug", this
+  plan's principle. A Claude Code Stop hook runs the fast checks before a task
+  can finish.
+- `docs/decisions/`: one short record per decision that changes this plan.
+
+## 7. Milestones
+
+Each ends with its exit check passing in CI; nothing starts before the previous
+one is green.
+
+| # | Scope | Exit check |
+| --- | --- | --- |
+| M0 | Workspace, CI gates, size budget, CLAUDE.md + hook, .deb build, VM test harness | An empty hostd .deb installs, starts and is removed cleanly in the VM |
+| M1 | `catalog`, `launch`, `state`, `hostctl`, shell on the event stream | Chromium starts from the menu and via `ssh core hostctl`; a new app file appears in the menu within a second (a test covers v1's lost-refresh bug, `deploy/files/shell/hostd_shell/ui/menu.py:396-401`) |
+| M2 | Steam via its `.desktop` files, input-remapper mapping, `swaymsg`/`wpctl` | Steam opens in Big Picture; a game from the menu runs in Big Picture; a controller navigates the menu |
+| M3 | Quadlet services, Caddy snippets, `secrets`, `gpu`; migrate Jupyter and Opportunities | Both over HTTPS with one trusted root; Jupyter's token shown in the menu; a game refused while a CUDA job runs; containers have network after a cold boot |
+| M4 | The scenes and rules in use, as scripts and units; apt repository and rollback script | A bad release rolls back by itself in the VM |
+| M5 | Cutover | core reinstalled from scratch with the .deb, rebooted 3 times, everything up with no manual step; v1 deleted |
+| Later | Dolphin and other apps as app folders | — |
+
+## 8. Machine constraints (core)
+
+- GTX 1050 Ti, 4 GB, Pascal: driver 580 is the last line for it and CUDA 13 dropped
+  it. Pin driver 580 and CUDA 12.x images; models must fit 4 GB.
+- Ryzen 5 2400G, 11 GB RAM, one 238 GB NVMe, BIOS boot. A fresh install is fine.
+- Debian 13: Podman 5.4 (hostd writes no Quadlet tooling; files are copied in),
+  systemd 257. Caddy from the official static binary (Debian's 2.6 is old).
+
+## 9. Risks
+
+- **Rootless network at boot:** pasta copies the host's routes once, even under
+  Quadlet. An `ExecStartPre` script checks that the rootless netns has a default
+  route and restarts the containers if not (no hostd code). The cold-boot test
+  covers it.
+- **Caddy's root is not name-constrained:** a root trusted on the laptop could
+  sign for any name. Accepted for a single-user LAN.
+- **Controller handling:** Wiimote and per-player features are dropped; check in
+  M2 that input-remapper is good enough on the TV.
+- **Steam's `.desktop` files:** confirm in M2 that Steam writes one for every
+  installed game in the Flatpak sandbox.
+- **Flatpak Steam quirks** under `-gamepadui` (power menu, fullscreen): power
+  actions stay outside Steam; Steam stays running so game links reach a live
+  Big Picture.
+- **Pascal end of life:** a newer GPU later changes only the pinned driver and images.
+- **Rust learning curve:** strict gates and a small codebase keep AI-written code
+  reviewable.
+- **Performance:** menu input to screen under 50 ms; hostd idle CPU near 0 and
+  under 30 MB RSS; checked in the VM test.

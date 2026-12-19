@@ -1,10 +1,4 @@
-/bin/
-/dist/
-coverage.out
-core.out
-*.test
-/test/e2e/.vm/
+target/
+dist/
 __pycache__/
-
-# The shell tests' renders (test/shell/test_golden.py), for review on this machine
-test/shell/out/
+*.pyc

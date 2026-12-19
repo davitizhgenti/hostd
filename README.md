@@ -1,115 +1,142 @@
-# hostd
+# hostd v2
 
-hostd turns a Linux mini PC into a controllable screen and home server. A small
-core routes actions to modules (apps and windows, audio, background services,
-deploys, automation) and events back to listeners. You drive it from the
-`hostctl` CLI, an HTTP API, or scripts.
+hostd is glue. Desktop entries say what apps there are, Podman Quadlet files
+say what services there are, systemd runs all of them, Caddy serves them over
+HTTPS, and the TV shell shows them. hostd only connects these, and adds the two
+rules nothing else has: a game is refused while a GPU job runs, and an app's
+launcher is started before it. The plan and its reasons are in `plan.md`.
 
-Status: heading for 0.1. Apps and windows with an on-screen menu, audio,
-background services with zero-downtime deploys, automation (scenes, rules,
-scripts), external modules and signed automatic updates all run on a real
-machine.
-
-- Documentation: [docs/](docs/index.md). Every installed machine serves it at `http://<machine>:7300/docs/`.
-
-- Plan and status: [plan.md](plan.md)
-
-## Install on a machine
-
-Needs a fresh **Debian 13 (trixie)** install: minimal, with only "SSH server"
-and "standard system utilities" selected, and an admin user with sudo. If you
-log in to that admin user with an SSH key, the installer copies the key to the
-`screen` user too.
-
-On the machine, as the admin user:
+## Install
 
 ```sh
-wget -qO- https://github.com/davitizhgenti/hostd/archive/refs/heads/main.tar.gz | tar xz
-sudo ./hostd-main/deploy/install.sh
-sudo reboot
+sudo apt install ./hostd_<version>_amd64.deb   # every root step, once
+loginctl enable-linger "$USER"                 # the user's services run without a login
 ```
 
-The installer sets up everything, and is safe to run again (it only changes
-what is missing):
+In `~/.config/sway/config`: `include /usr/share/hostd/sway.conf`. That imports
+the session's variables into the user's systemd, starts the shell, and binds
+Super to the menu. To use a controller in the menu, map its Guide button to
+Super and its pad to the arrow keys and Enter/Escape in input-remapper.
 
-- the NVIDIA driver when an NVIDIA GPU is present, Sway, PipeWire, Podman,
-  greetd, and the `screen` user that is logged into Sway at boot;
-- **hostd**, downloaded from the latest tested build (the `edge` release,
-  checked against its checksums), running as a service that starts at boot;
-- **hostctl** in `/usr/local/bin`, already logged in for the `screen` user.
+## Apps
 
-After the reboot the screen shows a plain dark background with no login
-prompt, and hostd is running. Use it on the machine:
+A **window app** is any desktop entry (`~/.local/share/applications`,
+Flatpak's exports, `/usr/share/applications`). Games a launcher writes in its
+Flatpak sandbox (Steam's) are found too, listed under the launcher, and start
+it first. Optional keys in `[Desktop Entry]`:
+
+| Key | Meaning |
+| --- | --- |
+| `X-Hostd-Gpu=game` | Refused while a GPU job runs (default for `Categories=Game`); `none` turns that off |
+| `X-Hostd-Folder=Games/Emulators` | Where the menu lists it |
+| `X-Hostd-Stop=command` | Asks the app to quit before systemd stops it |
+
+A **service** is a Podman Quadlet folder in `~/.config/containers/systemd/<name>/`:
+
+```ini
+# ~/.config/containers/systemd/jupyter/jupyter.container
+[Unit]
+Description=Jupyter
+X-Hostd-Secret=jupyter-token
+X-Hostd-Gpu=compute
+
+[Container]
+Image=quay.io/jupyter/scipy-notebook:latest
+PublishPort=127.0.0.1:8888:8888
+Secret=jupyter-token,type=env,target=JUPYTER_TOKEN
+Volume=jupyter-work:/home/jovyan/work
+HealthCmd=python3 -c 'import urllib.request as u; u.urlopen("http://127.0.0.1:8888/api", timeout=4)'
+Notify=healthy
+
+[Service]
+ExecStartPre=-/usr/lib/hostd/netns-check
+Restart=always
+
+[Install]
+WantedBy=default.target
+```
+
+```
+# ~/.config/containers/systemd/jupyter/Caddyfile: https://core.local:8889
+https://{$HOSTD_NAME}:8889 {
+	tls internal
+	reverse_proxy 127.0.0.1:8888
+}
+```
+
+Each web app gets its own port of `<machine>.local` (mDNS, so every device
+on the LAN finds it with no DNS server). `{$HOSTD_NAME}` is the machine's
+`<hostname>.local`. A ready-made folder for Jupyter is in
+`apps/`.
+
+hostd notices the folder within a second: systemd is reloaded, the secret
+`jupyter-token` is created with a random value the first time the service
+starts and shown in the service's options in the menu, and Caddy is reloaded
+for the new site. Only secrets named in `X-Hostd-Secret` are made by hostd; others
+(`Secret=` alone) you create: `printf VALUE | podman secret create NAME -`. Keys in `[Unit]`: `X-Hostd-Secret` (secrets to show),
+`X-Hostd-Gpu`, `X-Hostd-Folder`, `X-Hostd-Icon`, and `X-Hostd-Status` (a local
+URL answering the menu's status-page JSON). An unknown `X-Hostd-*` key is an
+error: `hostctl problems` lists every file that could not be used, and why.
+
+Trust Caddy's root certificate once on each device:
+`~/.local/share/caddy/pki/authorities/local/root.crt`.
+
+## hostctl
 
 ```sh
-ssh screen@<machine> hostctl apps --all
+hostctl apps | ps | problems
+hostctl open ID | close ID | restart ID
+hostctl action audio.volume.set percent=+5
+ssh core hostctl ps          # from the laptop: SSH is the authentication
 ```
 
-Any other device or script talks to the API at `http://<machine>:7300` with
-its own token (home network only):
+For the phone, `~/.config/hostd/Caddyfile` puts the API behind a password:
+
+```
+https://{$HOSTD_NAME} {
+	tls internal
+	basic_auth { me <hash from: caddy hash-password> }
+	reverse_proxy unix/{$XDG_RUNTIME_DIR}/hostd.sock
+}
+```
+
+## Scenes and rules
+
+A scene is a script: `~/.config/hostd/scenes/movie` with `hostctl action audio.volume.set percent=40`
+and `hostctl open org.videolan.VLC`. A rule is a systemd unit with a trigger: a
+`.timer` (at a time), a `.path` (a file appears) or a udev rule (a device is
+plugged in) that starts a service running `hostctl` or a scene.
+
+## GPU
+
+Everything runs on the NVIDIA card, and jobs win: a game (`X-Hostd-Gpu=game`)
+is refused while a CUDA process runs on the card (`nvidia-smi pmon` type `C`; the
+compositor and games are graphics, `G` or `C+G`), and the menu says which. A service
+marked `X-Hostd-Gpu=none` is a resident engine (a service that keeps a model on
+the card all the time): its processes are not jobs. Jupyter, marked `compute`, counts while a kernel
+uses CUDA.
+A container gets the card by mounting the driver's libraries and the
+`/dev/nvidia*` devices (see `apps/jupyter/jupyter.container`: no extra package,
+and symlinked libraries need no edit when the driver updates). A GTX 1050 Ti
+(Pascal) stays on driver 580 and CUDA 12.x.
+
+## Updates
+
+`hostd-update.timer` (daily) installs a newer hostd from the `apt` branch of
+the repository, restarts every user's hostd, and goes back to the version
+before if one does not answer. It is off until there is a signing key, once:
 
 ```sh
-ssh screen@<machine> hostctl token create phone --scopes read,apps,audio
+gpg --quick-gen-key "hostd release" ed25519 sign never
+gpg --armor --export "hostd release" > packaging/hostd-archive.asc     # commit this
+gpg --armor --export-secret-keys "hostd release"   # → the GitHub secret APT_SIGNING_KEY
 ```
 
-**Update** to the latest tested build, and **uninstall**, on the machine:
+From then on a tag `v<version>` (matching `Cargo.toml`) releases: CI builds the
+package, signs the repository, and every machine picks it up within a day.
 
-```sh
-sudo hostd-setup update                       # the latest signed build, now
-sudo hostd-setup uninstall                    # removes hostd; keeps its data
-sudo hostd-setup uninstall --purge            # ...and deletes tokens, audit trail, app files
-sudo hostd-setup uninstall --purge --all      # ...and undoes the base setup (autologin, configs)
-```
+## Develop
 
-Uninstall never removes system packages, the NVIDIA driver, or the `screen`
-user. From a laptop with a checkout, `hostctl update push` installs your own
-build instead; if it does not start, the machine rolls back on its own.
-
-Every build is signed. The installer checks the signature with the key it
-carries (`deploy/release-key.pem`) and refuses a build that does not match.
-`hostd-update.timer` looks for a new build every few hours. It installs the
-build when no deploy or scene is running and nobody is using the screen; if
-the machine is busy, it tries again at the next check. To get a notice
-instead, or nothing, set `APPLY` in `/etc/hostd/update.conf`:
-
-```sh
-CHANNEL=edge    # edge: every build of main that passed CI; stable: tagged releases
-APPLY=auto      # auto | notify (a notice on the screen) | manual
-```
-
-**Add-ons** install optional things on top, and every update keeps them
-current:
-
-```sh
-sudo hostd-setup addons              # list them
-sudo hostd-setup add steam dolphin   # Steam in Big Picture with an app per game; Dolphin
-sudo hostd-setup add compose         # podman-compose, for compose apps
-sudo hostd-setup add controllers     # game controller access (the app add-ons bring it too)
-sudo hostd-setup add wireguard       # reach it from anywhere: a VPN of your own (sudo hostd-wg add phone)
-sudo hostd-setup remove dolphin
-```
-
-Connected game controllers: `ssh screen@<machine> hostctl controllers`.
-
-Check the whole machine with `ssh <user>@<machine> 'bash -s' < deploy/check.sh`
-(or `make check-server SERVER=<user>@<machine>` from a clone).
-
-## Development
-
-Requires Go 1.27 or later.
-
-```sh
-make            # lint, test, build
-make test       # unit tests with the race detector
-make build      # binaries in bin/
-make cover      # coverage report
-```
-
-No server yet? `make run` starts a hostd of your own in a temporary home, with the demo module.
-
-Lint tools are pinned in `tools/go.mod` and run with `go tool`, so nothing
-needs installing beyond Go.
-
-## License
-
-Apache-2.0, see [LICENSE](LICENSE).
+`make check` runs every gate CI runs; `make live` also runs the daemon against
+your own user systemd; `make e2e` installs the package in a Debian 13 container
+with systemd and checks it end to end. See `CLAUDE.md`.

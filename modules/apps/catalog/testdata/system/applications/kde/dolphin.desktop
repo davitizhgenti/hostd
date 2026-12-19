@@ -1,5 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Dolphin
-Exec=dolphin %u
-NoDisplay=true

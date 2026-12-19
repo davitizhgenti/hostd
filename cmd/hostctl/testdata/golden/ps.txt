@@ -1,3 +1,0 @@
-INSTANCE  APP      RUNNER  STATE       PID   SINCE
-firefox   firefox  exec    running     4242  10:15:30
-term      term     exec    exited (1)  -     10:20:00

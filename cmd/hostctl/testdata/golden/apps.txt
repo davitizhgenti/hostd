@@ -1,5 +1,0 @@
-ID        NAME      RUNNER  SURFACE     FROM              PROBLEM
-firefox   Firefox   exec    window      desktop           -
-jelly     Jellyfin  docker  background  file              -
-settings  Settings  exec    window      desktop (hidden)  -
-vm        -         -       -           -                 runner.type "vm" is not known
