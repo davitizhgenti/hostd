@@ -59,11 +59,12 @@ def fetch(release, version):
     arch = sh("dpkg", "--print-architecture").stdout.strip()
     name = f"hostd_{version}_{arch}.deb"
     assets = {a["name"]: a["browser_download_url"] for a in release.get("assets", [])}
-    if name not in assets or "SHA256SUMS" not in assets:
+    asset = name if name in assets else name.replace("~", ".")  # GitHub renames what it is given: no "~"
+    if asset not in assets or "SHA256SUMS" not in assets:
         raise RuntimeError(f"release {release.get('tag_name')} has no {name} or SHA256SUMS")
     sums = dict(reversed(line.split(None, 1)) for line in get(assets["SHA256SUMS"]).decode().splitlines() if line.strip())
     want = sums.get(name) or sums.get("*" + name)
-    data = get(assets[name])
+    data = get(assets[asset])
     if hashlib.sha256(data).hexdigest() != want:
         raise RuntimeError(f"{name} does not match its SHA256SUMS")
     CACHE.mkdir(parents=True, exist_ok=True)
