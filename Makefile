@@ -4,7 +4,7 @@ RUFF    ?= ruff
 PYRIGHT ?= pyright
 PODMAN  ?= podman
 
-.PHONY: remote screen screen-golden apps check fast rust shell shell-test budget tokens session deny live e2e deb mutants clean
+.PHONY: remote tv channels screen screen-golden apps check fast rust shell shell-test budget tokens session deny live e2e deb mutants clean
 
 check: rust shell budget tokens apps
 
@@ -20,11 +20,13 @@ shell:
 	$(RUFF) check --no-cache shell apps
 	cd shell && $(PYRIGHT)
 	$(PYRIGHT) --pythonversion 3.13 apps/remote/core.py
+	$(PYRIGHT) --pythonversion 3.13 apps/tv/core.py apps/tv/draw.py
 	$(MAKE) shell-test
 
 shell-test:
 	cd shell && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -q
 	cd apps/remote && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q tests.test_core
+	cd apps/tv && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q tests.test_core
 
 budget:
 	python3 scripts/budget.py
@@ -81,6 +83,21 @@ remote:
 	sed -n 's/.*def \(test_[a-z_]*\).*/\1/p' apps/remote/tests/test_page.py | xargs -P 4 -I{} timeout 90 \
 		$(PODMAN) run --rm --shm-size 1g -e PYTHONDONTWRITEBYTECODE=1 -v $(CURDIR)/apps/remote:/remote:ro \
 		-w /remote/tests hostd-remote-test python3 -m unittest -q test_page.Page.{}
+
+# The TV app itself (mpv, Chromium) on a headless sway, with test pictures as channels, on a
+# 1360x768 and a 1920x1080 screen. What it showed is kept in target/tv.
+tv:
+	$(PODMAN) build -q -t hostd-tv apps/tv >/dev/null
+	$(PODMAN) build -q -t hostd-tv-test -f apps/tv/tests/Containerfile apps/tv/tests >/dev/null
+	mkdir -p target/tv
+	for s in 1360x768 1920x1080; do sed -n "s/.*def \(test_[a-z_]*\).*/$$s \1/p" apps/tv/tests/test_tv.py; done | \
+		xargs -P 3 -L 1 sh -c 'timeout 100 $(PODMAN) run --rm --shm-size 1g --userns keep-id -e HOME=/tmp -e SIZE=$$0 -e OUT=/out \
+		-v $(CURDIR)/target/tv:/out -v $(CURDIR)/apps/tv:/app:ro hostd-tv-test python3 -B -m unittest -q /app/tests/test_tv.py -k $$1'
+
+# Which channels answer now, and how sharp. Not in check: a station off the air must not block a commit.
+channels:
+	$(PODMAN) build -q -t hostd-tv apps/tv >/dev/null
+	$(PODMAN) run --rm -v $(CURDIR):/repo:ro hostd-tv python3 -B /repo/scripts/check-channels.py
 
 # Accept the screens as they render now (review shell/screen/out/index.html and the diff first).
 screen-golden:

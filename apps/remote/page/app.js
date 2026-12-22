@@ -168,11 +168,18 @@ pad.addEventListener("pointercancel", lift);
 const EMPTY = "\u200b", text = $("text");  // never truly empty, so a delete on it is still told
 let before = EMPTY;
 function typing(on) {
+  if (on) numbering(false);
   body.classList.toggle("typing", on);
   $("typing").setAttribute("aria-pressed", on);
   text.value = before = EMPTY;
   on ? text.focus() : text.blur();
 }
+function numbering(on) {  // a television's number pad, where the touchpad is
+  if (on) typing(false);
+  body.classList.toggle("numbering", on);
+  $("numbering").setAttribute("aria-pressed", on);
+}
+$("numbering").addEventListener("click", () => numbering(!body.classList.contains("numbering")));
 $("typing").addEventListener("click", () => typing(!body.classList.contains("typing")));
 text.addEventListener("input", () => {
   const now = [...text.value], old = [...before];

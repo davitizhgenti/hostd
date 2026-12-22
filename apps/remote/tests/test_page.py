@@ -3,6 +3,7 @@ is a recorder. (make remote: never on the developer's own machine's uinput.)"""
 
 import asyncio
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -176,6 +177,9 @@ class Page(unittest.TestCase):
             if SIZES[size][2]:
                 self.d.execute_script("document.getElementById('typing').click()")
                 self.assertEqual(self.d.execute_script(GUARD), [], f"{size}: typing")
+                self.d.execute_script("document.getElementById('numbering').click()")
+                self.assertTrue(self.find("#numbers").is_displayed())
+                self.assertEqual(self.d.execute_script(GUARD), [], f"{size}: number pad")
         said = [e["message"] for e in self.d.get_log("browser")]
         self.assertEqual([m for m in said if "favicon" not in m and "403" not in m], [])
 
@@ -296,6 +300,22 @@ class Page(unittest.TestCase):
         self.assertEqual(keys(took()), [("KEY_DOWN", 1)], "down, and held: the TV repeats it")
         self.touch("End")
         self.assertEqual(keys(took()), [("KEY_DOWN", 0)])
+
+    def test_the_number_pad(self):
+        self.connect("phone")
+        self.find("#numbering").click()
+        self.assertFalse(self.find("#pad").is_displayed())
+        for name, key in (("1", "KEY_1"), ("0", "KEY_0"), ("Ch +", "KEY_PAGEUP"), ("Ch −", "KEY_PAGEDOWN")):
+            r = next(b for b in self.d.find_elements(By.CSS_SELECTOR, "#numbers .key") if b.text == name).rect
+            self.touch("Start", (r["x"] + 20, r["y"] + 20))
+            self.touch("End")
+            self.assertEqual(keys(took()), [(key, 1), (key, 0)], name)
+        for size in ("phone", "small phone", "phone sideways"):
+            self.screen(size)
+            if out := os.environ.get("OUT"):
+                self.d.save_screenshot(f"{out}/remote-{size}.png")
+        self.find("#typing").click()
+        self.assertFalse(self.find("#numbers").is_displayed(), "typing has its own numbers")
 
     def test_typing_on_the_phones_keyboard(self):
         self.connect("phone")

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes the shell's Theme.qml and tokens.json, and the remote's tokens.css,
+"""Writes the shell's Theme.qml and tokens.json, the remote's tokens.css and the TV app's copy,
 from shell/tokens.toml, the one place the look is defined. --check writes nothing and fails when one
 is out of date (make check runs it), so a size, colour or radius can only
 come from the tokens.
@@ -18,6 +18,7 @@ SOURCE = ROOT / "shell" / "tokens.toml"
 QML = ROOT / "shell" / "qml" / "Hostd" / "Theme.qml"
 JSON = ROOT / "shell" / "tokens.json"
 CSS = ROOT / "apps" / "remote" / "page" / "tokens.css"
+TV = ROOT / "apps" / "tv" / "tokens.json"
 CSS_TYPE = 0.625  # the TV is read from the couch, a phone from the hand: body text is 16 px
 UNITS = {"type": "px", "space": "px", "line": "px", "layout": "px", "radius": "px", "motion": "ms"}
 SCALED = {"type", "space", "line", "layout", "radius"}
@@ -83,7 +84,8 @@ def generate():
         lines += [f"    {prop(group, name, value)}\n" for name, value in names.items()]
     lines.append("}\n")
     data = {"units": UNITS, **tokens}
-    return {CSS: css(tokens), QML: "".join(lines), JSON: json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False) + "\n"}
+    text = json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+    return {CSS: css(tokens), QML: "".join(lines), JSON: text, TV: text}
 
 
 def main(argv):

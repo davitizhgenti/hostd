@@ -10,7 +10,7 @@ import pathlib
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-BUDGET = {"rust": 3000, "shell": 6000, "remote": 900}
+BUDGET = {"rust": 3000, "shell": 6000, "remote": 900, "tv": 600}
 
 
 def code_lines(text, comment):
@@ -49,11 +49,15 @@ def remote():
     return total
 
 
+def tv():
+    return sum(code_lines(f.read_text(), "#") for f in (ROOT / "apps" / "tv").glob("*.py"))
+
+
 def main():
     r, missing = rust()
     s = shell()
     ok = True
-    for name, n in (("rust", r), ("shell", s), ("remote", remote())):
+    for name, n in (("rust", r), ("shell", s), ("remote", remote()), ("tv", tv())):
         over = n > BUDGET[name]
         ok &= not over
         print(f"{name:6} {n:5} / {BUDGET[name]} code lines{'  OVER BUDGET' if over else ''}")

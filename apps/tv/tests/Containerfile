@@ -1,0 +1,6 @@
+# The TV app on a headless sway, with ffmpeg's test pictures as its channels (make tv).
+FROM localhost/hostd-tv:latest
+RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends sway grim wtype ffmpeg >/dev/null \
+ && rm -rf /var/lib/apt/lists/* && mkdir -m 777 /ch \
+ && for c in red blue green; do ffmpeg -v error -f lavfi -i "testsrc2=s=1280x720:r=25,drawbox=c=$c@0.5:t=fill" \
+    -f lavfi -i sine -t 60 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -movflags +faststart /ch/$c.mp4; done

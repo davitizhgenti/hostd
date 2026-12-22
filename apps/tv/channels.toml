@@ -1,0 +1,134 @@
+# The TV's channels. A station is here only if it streams itself for free:
+# "stream" is that stream, "source" the page of its own that shows it. "web" opens
+# a page at full screen instead, for a channel only an operator's site carries.
+# Which still play: make channels.
+#
+# Your own list: put a file like this in the app's data (README, TV). It may also
+# name a playlist (M3U) of a service you pay for; its channels start at 100:
+# playlist = "https://..."
+
+[[channel]]
+number = 1
+name = "Rustavi 2"
+web = "https://silkgo.ge/tv?channel=rustavi2"
+source = "https://silkgo.ge/tv"
+
+[[channel]]
+number = 2
+name = "Imedi"
+stream = "https://tv.cdn.xsg.ge/imedihd/index.m3u8"
+source = "https://imedi.ge/live"
+
+[[channel]]
+number = 3
+name = "TV Pirveli"
+web = "https://silkgo.ge/tv?channel=pirvelitv"
+source = "https://silkgo.ge/tv"
+
+[[channel]]
+number = 4
+name = "Formula"
+stream = "https://c4635.cdn.xsg.ge/c4635/TVFormula/index.m3u8"
+source = "https://formulanews.ge/live"
+
+[[channel]]
+number = 5
+name = "1TV"
+stream = "https://tv.cdn.xsg.ge/gpb-1tv/index.m3u8"
+source = "https://1tv.ge/live"
+
+[[channel]]
+number = 6
+name = "2TV"
+stream = "https://tv.cdn.xsg.ge/gpb-2tv/index.m3u8"
+source = "https://1tv.ge"
+
+[[channel]]
+number = 7
+name = "Palitra News"
+stream = "https://live.palitranews.ge/hls/palitratv/index.m3u8"
+source = "https://palitranews.ge"
+
+[[channel]]
+number = 8
+name = "BMG"
+stream = "https://tv.nucast.tv/lb/ge/bmg/index.m3u8"
+source = "https://bm.ge"
+
+[[channel]]
+number = 9
+name = "Ertsulovneba"
+stream = "https://stream.sstv.ge/live/sstv/playlist.m3u8"
+source = "https://sstv.ge"
+
+[[channel]]
+number = 10
+name = "Rioni"
+stream = "https://video.rionitv.com/hls/live/rioni.m3u8"
+source = "https://rionitv.com"
+
+[[channel]]
+number = 20
+name = "DW"
+stream = "https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8"
+source = "https://www.dw.com/en/live-tv/channel-english"
+
+[[channel]]
+number = 21
+name = "France 24"
+stream = "https://live.france24.com/hls/live/2037218-b/F24_EN_HI_HLS/master_5000.m3u8"
+source = "https://www.france24.com/en/live"
+
+[[channel]]
+number = 22
+name = "France 24 Français"
+stream = "https://live.france24.com/hls/live/2037179-b/F24_FR_HI_HLS/master_5000.m3u8"
+source = "https://www.france24.com/fr/direct"
+
+[[channel]]
+number = 23
+name = "Al Jazeera"
+stream = "https://live-hls-apps-aje-fa.getaj.net/AJE/index.m3u8"
+source = "https://www.aljazeera.com/live"
+
+[[channel]]
+number = 24
+name = "NHK World"
+stream = "https://media-tyo.hls.nhkworld.jp/hls/w/live/master.m3u8"
+source = "https://www3.nhk.or.jp/nhkworld/en/live/"
+
+[[channel]]
+number = 25
+name = "TRT World"
+stream = "https://tv-trtworld.medya.trt.com.tr/master.m3u8"
+source = "https://www.trtworld.com/live"
+
+[[channel]]
+number = 26
+name = "CNA"
+stream = "https://d2e1asnsl7br7b.cloudfront.net/7782e205e72f43aeb4a48ec97f66ebbe/index.m3u8"
+source = "https://www.channelnewsasia.com/watch"
+
+[[channel]]
+number = 27
+name = "Arirang"
+stream = "https://amdlive-ch01-ctnd-com.akamaized.net/arirang_1ch/smil:arirang_1ch.smil/playlist.m3u8"
+source = "https://www.arirang.com/live"
+
+[[channel]]
+number = 28
+name = "Bloomberg"
+stream = "https://www.bloomberg.com/media-manifest/streams/us.m3u8"
+source = "https://www.bloomberg.com/live"
+
+[[channel]]
+number = 29
+name = "CGTN"
+stream = "https://english-livebkali.cgtn.com/live/encgtn.m3u8"
+source = "https://www.cgtn.com/tv"
+
+[[channel]]
+number = 30
+name = "Current Time"
+stream = "https://rferl-ingest.akamaized.net/hls/live/2121657/tvmc05/master.m3u8"
+source = "https://www.currenttime.tv/live"

@@ -1,0 +1,5 @@
+# The image: mpv and the TV around it (Containerfile).
+[Build]
+ImageTag=localhost/hostd-tv:latest
+File=Containerfile
+SetWorkingDirectory=unit

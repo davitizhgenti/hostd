@@ -52,6 +52,7 @@ Who does what:
 | Secrets | Podman secrets (`Secret=` in Quadlet); hostd creates a missing one named by `X-Hostd-Secret` and shows it in the menu | small |
 | Controller in the menu | python3-evdev in the shell, never grabbing; pads become the keys the menu knows (see docs/decisions/0012) | small |
 | Phone or computer as a remote | `apps/remote`, optional: a page whose browser becomes an input device through uinput (docs/decisions/0016) | small |
+| Live channels | `apps/tv`, optional: mpv over its JSON IPC, and Chromium for a channel that is only a page (docs/decisions/0018) | small |
 | Scenes | Executable scripts in `~/.config/hostd/scenes/` that call hostctl | none |
 | Rules | systemd units triggered by udev, `.path` or `.timer` | none |
 | Display, audio | `swaymsg`, `wpctl`, called directly; a workspace per app from sway's window events (docs/decisions/0014) | small |

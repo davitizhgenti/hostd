@@ -51,6 +51,13 @@ Every rule below is enforced by a test, so a change that breaks one fails
 3. Review `shell/screen/out/index.html`, then accept the new images with
    `make screen-golden` and review their diff in git.
 
+## The TV app
+
+`apps/tv/draw.py` draws over the picture in the same look, from the same tokens
+(`apps/tv/tokens.json`): the banner and a typed number are dark boxes at the safe
+margin, and the list is a column at the left with one light row, the lit channel.
+`make tv` keeps pictures of each in `target/tv`; look at them after a change.
+
 ## The remote's page
 
 `apps/remote/page` is the same look in the hand: the colors, corner, timing and

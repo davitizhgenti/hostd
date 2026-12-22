@@ -1,0 +1,16 @@
+# The TV: Debian 13's mpv and Python; Chromium for the channels that are pages;
+# the menu's font, and the driver with which Intel's graphics decode video.
+FROM docker.io/library/debian:trixie
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    mpv python3 python3-aiohttp chromium ca-certificates fonts-inter fonts-noto-core \
+    libgl1-mesa-dri libegl1 libgles2 mesa-va-drivers intel-media-va-driver libpulse0 tzdata \
+ && rm -rf /var/lib/apt/lists/* \
+ && mkdir -p /etc/chromium/policies/managed \
+ && echo '{"TranslateEnabled": false, "PasswordManagerEnabled": false, "DefaultNotificationsSetting": 2}' > /etc/chromium/policies/managed/tv.json
+# Chromium no longer runs the full uBlock Origin; this is its author's for it. It writes its rules beside itself.
+ADD --checksum=sha256:2d2e82a714af645f79a7701dc145f4a0bbf75f966df007bc3830b123f62b14c7 \
+    https://github.com/uBlockOrigin/uBOL-home/releases/download/2026.1218.1630/uBOLite_2026.1218.1630.chromium.zip /ublock.zip
+RUN python3 -m zipfile -e /ublock.zip /ublock && rm /ublock.zip && chmod -R a+rwX /ublock
+COPY core.py draw.py tv.py web.py empty.html channels.toml tokens.json /tv/
+CMD ["python3", "-u", "/tv/tv.py"]

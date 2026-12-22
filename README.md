@@ -21,7 +21,8 @@ choosing an app puts it away, so the app is in front. A controller works with no
 and closes the menu, and while the menu is up the pad moves (A chooses, B goes
 back, X or Start shows the options, LB/RB change category). Games keep the pad:
 the shell never takes it from them. With neither at hand, a phone or a computer's
-browser can be the TV's mouse, keyboard and remote: `apps/README.md`, "The remote".
+browser can be the TV's mouse, keyboard and remote: `apps/README.md`, "The remote". For live
+television, `apps/tv` opens on a channel and needs only those keys: the same file, "TV".
 
 ## Keys in the menu
 

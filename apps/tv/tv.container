@@ -1,0 +1,32 @@
+# The TV: live channels, with a remote's keys (README: TV). Its window is known
+# by its Wayland app ID; it runs while it is open.
+[Unit]
+Description=TV
+X-Hostd-Surface=window
+X-Hostd-Window=tv
+X-Hostd-Icon=icon.svg
+
+[Container]
+Image=tv-build.build
+ContainerName=tv
+HostName=tv
+# It starts and ends Chromium: an init clears away what that leaves.
+RunInit=true
+# As the user: the session's display and sound (Wayland, PipeWire's Pulse socket).
+UserNS=keep-id
+Volume=%t:%t:ro
+Environment=XDG_RUNTIME_DIR=%t PULSE_SERVER=unix:%t/pulse/native HOME=/data
+# SWAYSOCK: it says which of its two windows is in front.
+PodmanArgs=--env WAYLAND_DISPLAY --env SWAYSOCK
+AddDevice=/dev/dri
+# A controller drives it too (mpv reads it).
+Volume=/dev/input:/dev/input:ro
+Volume=/etc/localtime:/etc/localtime:ro
+ShmSize=1g
+# The last channel, the owner's channels.toml, the pages' cookies.
+Volume=hostd-tv_data:/data:U
+StopTimeout=3
+
+[Service]
+# The first start builds the image.
+TimeoutStartSec=900

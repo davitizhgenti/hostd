@@ -33,6 +33,7 @@
 <header>
   <h1 id="host">TV</h1>
   <p id="status" role="status"><i></i><span>Connecting</span></p>
+  <button class="tool touch" id="numbering" aria-label="Number pad" aria-pressed="false">123</button>
   <button class="tool touch" id="typing" aria-label="Keyboard" aria-pressed="false"><svg><use href="#i-keyboard"/></svg></button>
   <button class="tool" id="more-open" aria-label="More keys and devices"><svg><use href="#i-more"/></svg></button>
 </header>
@@ -53,6 +54,20 @@
   <section id="pad" aria-label="Touchpad">
     <div class="wave" aria-hidden="true"></div>
     <p>Tap to click. Two fingers scroll.</p>
+  </section>
+  <section id="numbers" aria-label="Number pad">
+    <button class="key" data-key="Digit1">1</button>
+    <button class="key" data-key="Digit2">2</button>
+    <button class="key" data-key="Digit3">3</button>
+    <button class="key" data-key="Digit4">4</button>
+    <button class="key" data-key="Digit5">5</button>
+    <button class="key" data-key="Digit6">6</button>
+    <button class="key" data-key="Digit7">7</button>
+    <button class="key" data-key="Digit8">8</button>
+    <button class="key" data-key="Digit9">9</button>
+    <button class="key" data-key="PageDown" aria-label="Channel down">Ch −</button>
+    <button class="key" data-key="Digit0">0</button>
+    <button class="key" data-key="PageUp" aria-label="Channel up">Ch +</button>
   </section>
   <section id="buttons" aria-label="Remote">
     <button class="key" data-key="BrowserBack">Back</button>
