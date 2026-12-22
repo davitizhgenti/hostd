@@ -27,7 +27,7 @@ class Driver:
 
     def _said_something_else(self):
         """The last message is about what was left: not the one that says hostd is out of reach."""
-        return bool(self.messages and self.messages[-1][0] and not self.messages[-1][0].startswith("Cannot reach hostd"))
+        return bool(self.messages and self.messages[-1][0] and not self.messages[-1][0].startswith(sources.UNREACHABLE))
 
     def _refresh(self, e):
         n = self.nav
@@ -36,9 +36,9 @@ class Driver:
         try:
             rows, summary = sources.fetch(self.api, n.source(e.key), self.look, self.tokens)
         except Exception as ex:  # noqa: BLE001 - said on the screen
-            self.messages.append((f"Cannot reach hostd: {ex}", True))
+            self.messages.append((f"{sources.UNREACHABLE}: {ex}", True))
             return
-        if e.key == n.category and self.messages and self.messages[-1][0].startswith("Cannot reach hostd"):
+        if e.key == n.category and self.messages and self.messages[-1][0].startswith(sources.UNREACHABLE):
             self.messages.append(("", False))
         for r in rows:
             for x in [r, *r.sheet]:

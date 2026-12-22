@@ -46,11 +46,15 @@ class Mouse:
         apply for a move that must wait, else None."""
         if width <= 0 or height <= 0:
             return False, None
-        last, self._last = self._last, (x, y)
+        last = self._last
+        if last is None:
+            self._last = (x, y)
         # The first sample after the menu opens is where the cursor already
         # was, and a hover with no movement is not the mouse moving.
+        # Small steps add up: a slow hand moves a pixel at a time.
         if last is None or abs(x - last[0]) + abs(y - last[1]) < 2:
             return False, None
+        self._last = (x, y)
         self._next = (x / width, y / height)
         wait = every - (now - self._at)
         if wait <= 0:

@@ -23,6 +23,15 @@ step "install $(basename "$deb") with its dependencies"
 run "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -q /src/$deb >/tmp/apt.log 2>&1" \
     || { run "tail -30 /tmp/apt.log"; fail "apt could not install the package"; }
 
+step "the system reaches network-online.target at boot: Podman's user containers wait for it"
+run "systemctl show -p Wants --value multi-user.target" | grep -qw network-online.target \
+    || fail "nothing makes the system reach network-online.target: every container would wait for it forever"
+
+step "the remote: its udev rule, its kernel module, its folder ready to copy"
+run "grep -q uaccess /usr/lib/udev/rules.d/70-hostd-uinput.rules && grep -qx uinput /usr/lib/modules-load.d/hostd.conf \
+    && test -f /usr/share/hostd/apps/remote/remote.container && test ! -e /usr/share/hostd/apps/remote/tests" || fail "the remote's files"
+run "grep -q 'power_save off' /usr/lib/udev/rules.d/71-hostd-wifi.rules && command -v iw >/dev/null" || fail "Wi-Fi power saving is left on"
+
 step "the user's hostd starts at boot (linger)"
 run "loginctl enable-linger screen"
 wait_for "as_screen 'systemctl --user is-active hostd.service'" || fail "hostd.service is not active"
@@ -52,15 +61,17 @@ as_screen 'HOSTD_NAME=core.local caddy validate --config /usr/share/hostd/Caddyf
     || { as_screen 'HOSTD_NAME=core.local caddy validate --config /usr/share/hostd/Caddyfile --adapter caddyfile' >&2; fail "Caddy refuses the sites"; }
 wait_for "as_screen 'systemctl --user is-active hostd-caddy.service'" || fail "hostd-caddy.service is not active"
 
-step "an update installs, and a broken one rolls back by itself"
-run 'set -e; mkdir -p /repo; mk() { d=$(mktemp -d); dpkg-deb -R /src/'"$deb"' "$d"; sed -i "s/^Version: .*/Version: $1/" "$d/DEBIAN/control"
-     if [ "$2" = broken ]; then printf "#!/bin/sh\nexit 1\n" > "$d/usr/bin/hostd"; fi
-     dpkg-deb -b "$d" "/repo/hostd_$1_amd64.deb" >/dev/null; /src/packaging/make-repo.sh /repo; }
-     printf "Types: deb\nURIs: file:/repo\nSuites: ./\nTrusted: yes\n" > /etc/apt/sources.list.d/hostd.sources
-     mk 2.0.0~e2e.1 good' || fail "could not make the test repository"
+step "an update installs from the newest GitHub release, and a broken one rolls back by itself"
+installed=$(run "dpkg-query -W -f='\${Version}' hostd")
+run "mkdir -p /etc/systemd/system/hostd-update.service.d && printf '[Service]\nEnvironment=HOSTD_RELEASES=http://127.0.0.1:8099/releases\n' > /etc/systemd/system/hostd-update.service.d/e2e.conf && systemctl daemon-reload &&
+     mkdir -p /srv/gh && systemd-run -q --unit fake-github python3 -m http.server 8099 --bind 127.0.0.1 --directory /srv/gh &&
+     sh /src/tests/e2e-release.sh /src/$deb $installed good && sh /src/tests/e2e-release.sh /src/$deb 2.0.0~e2e.1 good" \
+    || fail "could not make the test releases"
+wait_for 'run "python3 -c '\''import urllib.request as u; u.urlopen(\"http://127.0.0.1:8099/releases/latest\")'\''"' || fail "the fake GitHub does not answer"
 run "systemctl start hostd-update.service" || fail "the good update failed: $(run 'journalctl -u hostd-update -n 20 --no-pager')"
 [ "$(run "dpkg-query -W -f='\${Version}' hostd")" = 2.0.0~e2e.1 ] || fail "the good update was not installed"
-run 'cd /repo && d=$(mktemp -d) && dpkg-deb -R /src/'"$deb"' "$d" && sed -i "s/^Version: .*/Version: 2.0.0~e2e.2/" "$d/DEBIAN/control" && printf "#!/bin/sh\nexit 1\n" > "$d/usr/bin/hostd" && dpkg-deb -b "$d" /repo/hostd_2.0.0~e2e.2_amd64.deb >/dev/null && /src/packaging/make-repo.sh /repo'
+run "systemctl start hostd-update.service" || fail "with nothing newer, the update failed"
+run "sh /src/tests/e2e-release.sh /src/$deb 2.0.0~e2e.2 broken" || fail "could not make the broken release"
 run "systemctl start hostd-update.service" && fail "the broken update was reported healthy"
 [ "$(run "dpkg-query -W -f='\${Version}' hostd")" = 2.0.0~e2e.1 ] || fail "the broken update was not rolled back"
 wait_for "as_screen 'hostctl apps'" || fail "hostd does not answer after the rollback"

@@ -367,7 +367,7 @@ class Navigator:
             return self.open_folder(self.paths[self.category][:-1])
         if self.category != APPS:
             return self.set_category(APPS)
-        return self.send(views.Call("POST", "/v1/windows/back"), refresh=False)
+        return self.send(views.Call("POST", "/v1/windows/back", leaves=True), refresh=False)
 
     def open_folder(self, path):
         """Opens a folder in the app tab (its root the top); going up lands

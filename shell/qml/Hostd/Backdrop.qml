@@ -13,12 +13,12 @@ Rectangle {
         GradientStop {
             position: 0
             color: backdrop.look.top !== "" ? backdrop.look.top : Theme.colorBg
-            Behavior on color { ColorAnimation { duration: 1000 } }
+            Behavior on color { ColorAnimation { duration: Theme.motionSlow } }
         }
         GradientStop {
             position: 1
             color: backdrop.look.bottom !== "" ? backdrop.look.bottom : Theme.colorBg
-            Behavior on color { ColorAnimation { duration: 1000 } }
+            Behavior on color { ColorAnimation { duration: Theme.motionSlow } }
         }
     }
 

@@ -131,7 +131,7 @@ class Loader:
             rows, summary = self.store.build(job.source, self.look(), self.tokens)
         except Exception as e:  # noqa: BLE001 - said on the screen
             self.unreachable = True
-            self.say(f"Cannot reach hostd: {e}", True)
+            self.say(f"{sources.UNREACHABLE}: {e}", True)
             return
         if job.key == self.nav.category and self.unreachable:
             self.say("", False)

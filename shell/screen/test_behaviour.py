@@ -65,6 +65,11 @@ class OsdShown(unittest.TestCase):
         osd.hide()
         self.assertEqual(changes, [True, True, False])
 
+    def test_changing_the_volume_shows_it(self):
+        s = shell()  # hostd's event says only that the sound changed: the shell asks for the rest
+        s.on_event({"type": "audio.changed"})
+        self.assertEqual((s.osd.visible, s.osd.name, s.osd.value), (True, "Volume", "70%"))
+
     def test_an_event_shows_it(self):
         s = shell()
         s.on_event({"type": "audio.volume.changed", "data": {"percent": 40}})
@@ -186,6 +191,167 @@ class Moving(unittest.TestCase):
         s.menu.handle("right")
         s.menu.handle("left")
         self.assertEqual(s.menu.current_row().title, "Chromium")
+
+
+class TheMenuStepsAside(unittest.TestCase):
+    """Choosing a window app hides the menu, so the app is what is in front;
+    Super (ShowMenu) while it is up puts it away."""
+
+    def shown(self, menu=None):
+        s = shell(menu)
+        s.showMenu()
+        self.assertTrue(s.menu.visible)
+        return s
+
+    def test_bringing_a_running_app_to_the_front_hides_it(self):
+        s = self.shown()
+        s.menu.handle("activate")  # Steam, running
+        self.assertEqual(s.api.sent[-1], ("POST", "/v1/instances/steam/switch", None))
+        self.assertFalse(s.menu.visible)
+
+    def test_opening_an_app_hides_it(self):
+        s = self.shown()
+        while s.menu.current_row().title != "Firefox":
+            s.menu.handle("down")
+        s.menu.handle("activate")
+        self.assertEqual(s.api.sent[-1], ("POST", "/v1/apps/firefox/open", None))
+        self.assertFalse(s.menu.visible)
+
+    def test_back_to_the_app_hides_it(self):
+        s = self.shown()
+        s.menu.handle("back")
+        self.assertEqual(s.api.sent[-1], ("POST", "/v1/windows/back", None))
+        self.assertFalse(s.menu.visible)
+
+    def test_starting_a_service_or_changing_a_setting_keeps_it(self):
+        s = self.shown()
+        while s.menu.current_row().title != "Services":
+            s.menu.handle("down")
+        s.menu.handle("activate")
+        s.menu.handle("down")
+        s.menu.handle("down")  # Pi-hole, failed
+        s.menu.handle("activate")
+        s.menu.handle("activate")  # its Start
+        self.assertEqual(s.api.sent[-1][1], "/v1/apps/pihole/open")
+        self.assertTrue(s.menu.visible)
+        s.menu.handle("close")  # the panel
+        s.menu.handle("back")  # out of the folder
+        s.menu.handle("right")  # Settings
+        s.menu.handle("activate")  # the volume
+        s.menu.handle("up")
+        self.assertEqual(s.api.sent[-1][1], "/v1/actions")
+        self.assertTrue(s.menu.visible)
+
+    def test_a_refused_open_keeps_it_to_say_why(self):
+        s = self.shown()
+        s.api.refuse = "a GPU job is running"
+        s.menu.handle("activate")
+        self.assertTrue(s.menu.visible)
+        self.assertIn("GPU", s.menu.message)
+
+    def test_super_while_it_is_up_puts_it_away(self):
+        s = shell()
+        self.assertTrue(s.toggleMenu())
+        self.assertTrue(s.menu.visible)
+        self.assertFalse(s.toggleMenu())
+        self.assertFalse(s.menu.visible)
+
+
+class Controller(unittest.TestCase):
+    """A pad's verbs (core/pad.py) count only while the menu is in front;
+    then the hints name its buttons."""
+
+    def test_ignored_while_the_menu_is_not_in_front(self):
+        s = shell()
+        self.assertFalse(s.menu.pad("down"))
+        s.showMenu()
+        self.assertFalse(s.menu.pad("down"))  # shown, but without the keyboard yet
+        self.assertEqual(s.menu.current_row().title, "Steam")
+
+    def test_moves_and_names_its_buttons_until_a_key_is_used(self):
+        s = shell()
+        s.showMenu()
+        s.menu.setMenuActive(True)
+        self.assertEqual(s.menu.hintList[0]["button"], "Enter")
+        self.assertTrue(s.menu.pad("down"))
+        self.assertEqual(s.menu.current_row().title, "Chromium")
+        self.assertEqual([h["button"] for h in s.menu.hintList], ["A", "Y"])
+        s.menu.key("Key_Up", "", False)
+        self.assertEqual(s.menu.hintList[0]["button"], "Enter")
+
+    def test_a_button_on_a_real_descriptor_reaches_the_menu(self):
+        """Qt's notifier calls back with two arguments (descriptor, kind):
+        the press must still be read from its device, not lost to an error."""
+        import os
+        from types import SimpleNamespace as Ev
+
+        from PySide6.QtCore import QCoreApplication, QEvent
+
+        from hostd_shell import pads
+        from hostd_shell.core import pad
+        s = shell()
+        s.showMenu()
+        s.menu.setMenuActive(True)
+        r, w = os.pipe()
+
+        class Device:
+            fd, name = r, "Pad"
+
+            def close(self):
+                pass
+
+            def read(self):
+                os.read(r, 64)
+                return [Ev(type=pad.EV_KEY, code=pad.BTN_DPAD_DOWN, value=1),
+                        Ev(type=pad.EV_KEY, code=pad.BTN_DPAD_DOWN, value=0)]
+        reader = pads.Pads(s)
+        reader.add("/dev/input/event99", Device(), {})
+        os.write(w, b"x")
+        for _ in range(5):
+            QCoreApplication.processEvents()
+        self.assertEqual(s.menu.current_row().title, "Chromium", "down, read from the device, moved the cursor")
+        reader._drop("/dev/input/event99")  # as when it is unplugged: its notifier goes before its descriptor
+        reader.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+        os.close(r)
+        os.close(w)
+
+    def test_one_plugged_in_or_out_is_said_on_the_screen(self):
+        from types import SimpleNamespace
+
+        from PySide6.QtCore import QCoreApplication, QEvent
+
+        from hostd_shell import pads
+        s = shell()
+        said = lambda: [r.title for r in s.notices.model.rows]  # noqa: E731
+        reader = pads.Pads(s)
+        reader.welcome("Xbox Controller", True)
+        self.assertEqual(said(), [], "there when the shell starts: nothing to say")
+        reader.running = True
+        reader.welcome("Xbox Controller", True)
+        self.assertEqual(said(), ["Xbox Controller connected"])
+        import os
+        r, w = os.pipe()
+        reader.add("/dev/input/event99", SimpleNamespace(fd=r, name="Xbox Controller", close=lambda: None), {})
+        reader._drop("/dev/input/event99")
+        self.assertIn("Xbox Controller disconnected", said())
+        reader.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+        os.close(r)
+        os.close(w)
+
+    def test_guide_toggles_it(self):
+        from PySide6.QtCore import QCoreApplication, QEvent
+
+        from hostd_shell import pads
+        s = shell()
+        reader = pads.Pads(s)
+        reader._act(["guide"])
+        self.assertTrue(s.menu.visible)
+        reader._act(["guide"])
+        self.assertFalse(s.menu.visible)
+        reader.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
 
 
 class Choosing(unittest.TestCase):
@@ -530,6 +696,12 @@ class Mouse(unittest.TestCase):
         s.pointers._fade.timeout.emit()  # three seconds without moving
         self.assertFalse(s.pointers.pointer["visible"])
 
+    def test_a_slow_hand_shows_it_too(self):
+        s = self.s
+        for x in range(900, 906):  # a pixel at a time
+            s.pointers.mouseAt(x, 270, 1920, 1080)
+        self.assertTrue(s.pointers.pointer["visible"])
+
     def test_a_flood_of_moves_is_applied_once_per_frame_and_the_last_one_wins(self):
         s = self.s
         s.pointers.mouse_ms = 50
@@ -618,15 +790,13 @@ class Mouse(unittest.TestCase):
 
 
 class MenuWindow(unittest.TestCase):
-    def test_show_hide_and_closed_signal(self):
+    def test_hiding_closes_its_panel(self):
         s = shell()
-        closed = []
-        s.menuClosed.connect(lambda: closed.append(True))
         s.showMenu()
         self.assertTrue(s.menu.visible)
         s.menu.handle("actions")
         s.hideMenu()
-        self.assertEqual((s.menu.visible, closed, s.menu.state()["panel"]), (False, [True], ""))
+        self.assertEqual((s.menu.visible, s.menu.state()["panel"]), (False, ""))
 
 
 def contrast(a, b):

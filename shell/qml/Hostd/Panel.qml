@@ -17,8 +17,12 @@ Rectangle {
     objectName: "panel"
     width: Theme.layoutPanelWidth
     height: parent.height
-    x: open ? parent.width - width : parent.width
-    Behavior on x { NumberAnimation { duration: Theme.motionBase; easing.type: Easing.OutCubic } }
+    // How far it is in (0 to 1): opening and closing animate, a new window
+    // size does not (it would sweep the panel across the screen).
+    property real shown: open ? 1 : 0
+    Behavior on shown { NumberAnimation { duration: Theme.motionBase; easing.type: Easing.OutCubic } }
+    x: parent.width - width * shown
+    visible: shown > 0
     color: Theme.colorSurface
 
     Rectangle {

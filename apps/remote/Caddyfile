@@ -1,0 +1,9 @@
+# The same page over HTTPS, for a computer's full keyboard: browsers hand over
+# the Windows key and Alt+Tab only to a secure page in full screen. By any
+# address (on_demand); the browser warns once, the certificate is this machine's own.
+https://:8893 {
+	tls internal {
+		on_demand
+	}
+	reverse_proxy 127.0.0.1:8890
+}

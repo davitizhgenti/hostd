@@ -37,8 +37,7 @@ Rectangle {
             muted: true
             text: notice.body
             visible: text !== ""
-            wrapMode: Text.Wrap
-            maximumLineCount: 3
+            lines: 3
         }
     }
 }

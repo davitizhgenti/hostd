@@ -7,7 +7,7 @@ use crate::gpu::Job;
 use crate::units::{UnitState, Units};
 use futures_util::future::BoxFuture;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{RwLock, broadcast};
@@ -51,6 +51,8 @@ pub struct Host<U: Units> {
     gpu: GpuProbe,
     catalog: RwLock<Catalog>,
     states: RwLock<BTreeMap<String, UnitState>>,
+    /// The windows on screen, by app ID or class, lower case (`windows::follow`).
+    windows: RwLock<BTreeSet<String>>,
     secrets: RwLock<BTreeMap<String, String>>,
     events: broadcast::Sender<String>,
 }
@@ -64,6 +66,7 @@ impl<U: Units> Host<U> {
             gpu,
             catalog: RwLock::default(),
             states: RwLock::default(),
+            windows: RwLock::default(),
             secrets: RwLock::default(),
             events: broadcast::channel(64).0,
         }
@@ -88,8 +91,7 @@ impl<U: Units> Host<U> {
     pub async fn rescan(&self) {
         let dirs = self.dirs.clone();
         let fresh = tokio::task::spawn_blocking(move || catalog::scan(&dirs)).await.unwrap_or_default();
-        let services =
-            |c: &Catalog| c.apps.values().filter(|a| a.surface == Surface::Background).cloned().collect::<Vec<_>>();
+        let services = |c: &Catalog| c.apps.values().filter(|a| a.exec.is_empty()).cloned().collect::<Vec<_>>(); // Quadlet's, of any surface
         let (changed, quadlet_changed) = {
             let old = self.catalog.read().await;
             (*old != fresh, services(&old) != services(&fresh))
@@ -117,9 +119,36 @@ impl<U: Units> Host<U> {
         self.refresh().await;
     }
 
-    /// Reads the units' states; an event if they changed.
+    /// The windows of the window apps hostd knows (app IDs or classes, lower case).
+    pub async fn window_keys(&self) -> BTreeSet<String> {
+        let cat = self.catalog.read().await;
+        cat.apps
+            .values()
+            .filter(|a| a.surface == Surface::Window && !a.window.is_empty())
+            .map(|a| a.window.to_lowercase())
+            .collect()
+    }
+
+    /// The windows on screen changed (app IDs or classes): an event if that changes what runs.
+    pub async fn set_windows(&self, windows: BTreeSet<String>) {
+        let mut now = self.windows.write().await;
+        if *now != windows {
+            *now = windows;
+            drop(now);
+            self.emit("instance.changed");
+        }
+    }
+
+    /// Reads the units' states (a Flatpak's own scopes too); an event if they changed.
     pub async fn refresh(&self) {
-        let units: Vec<String> = self.catalog.read().await.apps.values().map(|a| a.unit.clone()).collect();
+        let units: Vec<String> = self
+            .catalog
+            .read()
+            .await
+            .apps
+            .values()
+            .flat_map(|a| std::iter::once(a.unit.clone()).chain(a.flatpak.as_deref().map(scopes)))
+            .collect();
         let Ok(fresh) = self.units.states(&units).await else {
             return;
         };
@@ -136,7 +165,7 @@ impl<U: Units> Host<U> {
     }
 
     async fn state(&self, app: &App) -> Option<UnitState> {
-        self.states.read().await.get(&app.unit).copied()
+        state_of(app, &*self.states.read().await, &*self.windows.read().await)
     }
 
     /// Starts `id` (its `requires` first), or brings it to the front if it runs.
@@ -147,6 +176,9 @@ impl<U: Units> Host<U> {
         {
             return Err(Error::GpuBusy(job));
         }
+        if app.surface == Surface::Window && self.state(&app).await == Some(UnitState::Running) {
+            return crate::sys::focus(&app.window).await.map_err(Error::Failed);
+        }
         for req in &app.requires {
             let r = self.app(req).await?;
             if self.state(&r).await != Some(UnitState::Running) {
@@ -156,9 +188,6 @@ impl<U: Units> Host<U> {
                     return Err(Error::Failed(format!("{} did not start, so {} was not started", r.name, app.name)));
                 }
             }
-        }
-        if app.surface == Surface::Window && self.state(&app).await == Some(UnitState::Running) {
-            return crate::sys::focus(&app.window).await.map_err(Error::Failed);
         }
         self.start(&app).await
     }
@@ -174,9 +203,10 @@ impl<U: Units> Host<U> {
     }
 
     async fn start(&self, app: &App) -> Result<(), Error> {
-        let res = match app.surface {
-            Surface::Window => self.units.start_transient(&app.unit, &app.name, &app.exec, &app.stop).await,
-            Surface::Background => self.units.start(&app.unit).await,
+        let res = if app.exec.is_empty() {
+            self.units.start(&app.unit).await // a Quadlet unit: a service, or a window app in a container
+        } else {
+            self.units.start_transient(&app.unit, &app.name, &app.exec, &app.stop).await
         };
         res.map_err(|e| Error::Failed(e.to_string()))?;
         self.refresh().await;
@@ -196,10 +226,29 @@ impl<U: Units> Host<U> {
         false
     }
 
-    /// Stops `id`'s instance (a window app's `X-Hostd-Stop` runs first).
+    /// Stops `id`'s instance, the way it runs: its unit (a window app's
+    /// `X-Hostd-Stop` runs first); else, for a window app that left it, its
+    /// `X-Hostd-Stop`, `flatpak kill`, or a request to its windows to close.
+    /// A window app's windows still open after that are asked to close too.
     pub async fn close(&self, id: &str) -> Result<(), Error> {
         let app = self.app(id).await?;
-        self.units.stop(&app.unit).await.map_err(|e| Error::Failed(e.to_string()))?;
+        let own = self.states.read().await.get(&app.unit).copied();
+        if app.surface == Surface::Background || own == Some(UnitState::Running) {
+            self.units.stop(&app.unit).await.map_err(|e| Error::Failed(e.to_string()))?;
+        } else if let Some((program, args)) = app.stop.split_first() {
+            let args: Vec<&str> = args.iter().map(String::as_str).collect();
+            crate::cmd::run(program, &args, None).await.map_err(Error::Failed)?;
+        } else if let Some(flatpak) = &app.flatpak {
+            crate::cmd::run("flatpak", &["kill", flatpak], None).await.map_err(Error::Failed)?;
+        } else {
+            crate::sys::close_windows(&app.window).await.map_err(Error::Failed)?;
+            self.refresh().await;
+            return Ok(());
+        }
+        if app.surface == Surface::Window && self.windows.read().await.contains(&app.window.to_lowercase()) {
+            // A window it opened outside its unit is the app's too: closing the app closes it.
+            let _ = crate::sys::close_windows(&app.window).await;
+        }
         self.refresh().await;
         Ok(())
     }
@@ -238,11 +287,12 @@ impl<U: Units> Host<U> {
     pub async fn instances_json(&self) -> Value {
         let cat = self.catalog.read().await;
         let states = self.states.read().await;
+        let windows = self.windows.read().await;
         let list: Vec<Value> = cat
             .apps
             .values()
             .filter_map(|a| {
-                let s = states.get(&a.unit)?;
+                let s = state_of(a, &states, &windows)?;
                 Some(json!({"id": a.id, "app": a.id, "name": a.name, "surface": a.surface, "state": s, "unit": a.unit}))
             })
             .collect();
@@ -261,6 +311,30 @@ impl<U: Units> Host<U> {
     pub async fn problems(&self) -> Value {
         serde_json::to_value(&self.catalog.read().await.problems).unwrap_or_default()
     }
+}
+
+/// The units a Flatpak runs in once it left hostd's (`flatpak run` makes one per instance).
+fn scopes(flatpak: &str) -> String {
+    format!("app-flatpak-{flatpak}-*.scope")
+}
+
+/// An app's state: its unit's; else running while a scope of its Flatpak or a
+/// window of its class is (a Flatpak leaves hostd's unit; a Steam game has none).
+fn state_of(app: &App, states: &BTreeMap<String, UnitState>, windows: &BTreeSet<String>) -> Option<UnitState> {
+    let own = states.get(&app.unit).copied();
+    if own == Some(UnitState::Running) || app.surface == Surface::Background {
+        return own;
+    }
+    let scoped = app.flatpak.as_deref().is_some_and(|f| {
+        let prefix = format!("app-flatpak-{f}-");
+        states.iter().any(|(u, s)| {
+            u.starts_with(&prefix)
+                && std::path::Path::new(u).extension().is_some_and(|e| e == "scope")
+                && *s == UnitState::Running
+        })
+    });
+    let shown = !app.window.is_empty() && windows.contains(&app.window.to_lowercase());
+    if scoped || shown { Some(UnitState::Running) } else { own }
 }
 
 /// Keeps `host` current: the catalog when its files change, the states when

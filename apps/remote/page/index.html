@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#0b0b0c">
+<title>Remote</title>
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TV remote">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="app.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body data-state="connecting">
+
+<svg hidden>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4zM16 12h6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4zM16 12h6M19 9v6"/></symbol>
+  <symbol id="i-keyboard" viewBox="0 0 24 24"><path d="M2 6h20v12H2zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+</svg>
+
+<header>
+  <h1 id="host">TV</h1>
+  <p id="status" role="status"><i></i><span>Connecting</span></p>
+  <button class="tool touch" id="typing" aria-label="Keyboard" aria-pressed="false"><svg><use href="#i-keyboard"/></svg></button>
+  <button class="tool" id="more-open" aria-label="More keys and devices"><svg><use href="#i-more"/></svg></button>
+</header>
+
+<!-- A device that is not known yet: the code on the TV. -->
+<main id="pair">
+  <form>
+    <label for="code">Enter the code on the TV</label>
+    <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="4" pattern="[0-9]{4}">
+    <p id="pair-note" role="alert"></p>
+    <button type="button" class="key" id="new-code">Show a new code</button>
+  </form>
+  <p>Or scan the QR code: on the TV, open Services, then Remote.</p>
+</main>
+
+<!-- A phone or tablet: a touchpad, and the remote under it. -->
+<main id="touch">
+  <section id="pad" aria-label="Touchpad">
+    <div class="wave" aria-hidden="true"></div>
+    <p>Tap to click. Two fingers scroll.</p>
+  </section>
+  <section id="buttons" aria-label="Remote">
+    <button class="key" data-key="BrowserBack">Back</button>
+    <button class="key" data-key="ArrowUp" aria-label="Up"><svg><use href="#i-up"/></svg></button>
+    <button class="key" data-key="MetaLeft">Menu</button>
+    <button class="key" data-key="ArrowLeft" aria-label="Left"><svg><use href="#i-left"/></svg></button>
+    <button class="key lit" data-key="Enter">OK</button>
+    <button class="key" data-key="ArrowRight" aria-label="Right"><svg><use href="#i-right"/></svg></button>
+    <button class="key" data-key="ContextMenu">Options</button>
+    <button class="key" data-key="ArrowDown" aria-label="Down"><svg><use href="#i-down"/></svg></button>
+    <button class="key" data-key="Escape">Esc</button>
+    <button class="key" data-key="AudioVolumeDown" aria-label="Volume down"><svg><use href="#i-minus"/></svg></button>
+    <button class="key" data-key="AudioVolumeMute">Mute</button>
+    <button class="key" data-key="AudioVolumeUp" aria-label="Volume up"><svg><use href="#i-plus"/></svg></button>
+  </section>
+  <section id="keyboard-row" aria-label="Keyboard">
+    <textarea id="text" rows="1" aria-label="Type on the TV" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="enter"></textarea>
+    <div>
+      <button class="key" data-key="Escape">Esc</button>
+      <button class="key" data-key="Tab">Tab</button>
+      <button class="key" data-key="ArrowLeft" aria-label="Left"><svg><use href="#i-left"/></svg></button>
+      <button class="key" data-key="ArrowRight" aria-label="Right"><svg><use href="#i-right"/></svg></button>
+      <button class="key lit" data-key="Enter">Enter</button>
+    </div>
+  </section>
+</main>
+
+<!-- A computer: its own mouse and keyboard, once clicked. -->
+<main id="desk">
+  <button id="capture">
+    <span class="idle"><strong>Click to control the TV</strong>
+      <span class="some">Your mouse and keyboard go to it. Esc gives them back.</span>
+      <span class="all">Your mouse and every key go to it. Hold Esc to leave.</span></span>
+    <span class="busy"><strong>You’re controlling the TV</strong>
+      <span class="some"><kbd>Esc</kbd> gives your mouse back <kbd>F1</kbd> sends Esc <kbd>F2</kbd> opens the menu</span>
+      <span class="all">Every key goes to the TV, the Windows key too. Hold <kbd>Esc</kbd> to leave.</span></span>
+    <span class="wave" aria-hidden="true"></span>
+  </button>
+  <p id="full" hidden>The Windows key still opens this computer’s own menu. <a>Use the full keyboard</a></p>
+  <section aria-label="Keys">
+    <button class="key" data-key="MetaLeft">Menu</button>
+    <button class="key" data-key="BrowserBack">Back</button>
+    <button class="key" data-key="ContextMenu">Options</button>
+    <button class="key" data-key="Escape">Esc</button>
+    <button class="key" data-key="AudioVolumeDown" aria-label="Volume down"><svg><use href="#i-minus"/></svg></button>
+    <button class="key" data-key="AudioVolumeUp" aria-label="Volume up"><svg><use href="#i-plus"/></svg></button>
+  </section>
+</main>
+
+<dialog id="more" aria-label="More keys and devices">
+  <div class="head"><h2>Keys</h2><button class="tool" id="more-close" aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+  <div class="keys">
+    <button class="key" data-key="Tab">Tab</button>
+    <button class="key" data-key="Delete">Delete</button>
+    <button class="key" data-key="F11">F11</button>
+    <button class="key" data-key="MediaPlayPause">Play / pause</button>
+  </div>
+  <h2>Devices that can connect</h2>
+  <ul id="devices"></ul>
+</dialog>
+</body>
+</html>

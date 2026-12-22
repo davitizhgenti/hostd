@@ -1,0 +1,30 @@
+# The remote: a phone's or computer's browser as the TV's mouse and keyboard
+# (README.md). Its QR code and code are on its page in the menu.
+[Unit]
+Description=Remote
+X-Hostd-Status=http://127.0.0.1:8891/status
+X-Hostd-Icon=mouse-pointer-2
+
+[Container]
+Image=remote-build.build
+ContainerName=remote
+# The machine's own network: the QR code holds its address, and the status stays on 127.0.0.1.
+Network=host
+# As the user, who has /dev/uinput while at the screen (70-hostd-uinput.rules).
+UserNS=keep-id
+AddDevice=/dev/uinput
+# The session's sockets: notices on the TV (D-Bus) and typing (Wayland).
+Volume=%t:%t:ro
+Environment=XDG_RUNTIME_DIR=%t DBUS_SESSION_BUS_ADDRESS=unix:path=%t/bus
+# The devices that may connect.
+Volume=hostd-remote_data:/data:U
+StopTimeout=2
+
+[Service]
+Restart=on-failure
+RestartSec=5
+# The first start builds the image.
+TimeoutStartSec=900
+
+[Install]
+WantedBy=default.target

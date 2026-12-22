@@ -3,8 +3,7 @@
 background, notices and the OSD (Qt Quick; docs/design.md).
 
     hostd-shell            the shell (hostd-shell.service, started by Sway)
-    hostd-shell menu       show the menu and wait until it is closed: the
-                           command of hostd's app "hostd-menu"
+    hostd-shell menu       the menu up, or away if it is up (Super)
     hostd-shell --gallery  every component in its states
     hostd-shell --menu     the shell with the menu shown (to try it out)
 """
@@ -25,7 +24,7 @@ def need(*modules):
         try:
             __import__(name)
         except ImportError as e:
-            print(f"hostd-shell: a package is missing ({e}): sudo hostd-admin add shell, or sudo hostd-admin prepare",
+            print(f"hostd-shell: a package is missing ({e}): reinstall hostd (sudo apt install --reinstall hostd)",
                   file=sys.stderr)
             sys.exit(EX_CONFIG)
 
@@ -33,8 +32,8 @@ def need(*modules):
 if __name__ == "__main__":
     if sys.argv[1:2] == ["menu"]:
         need("gi")
-        from hostd_shell.bus import launch_menu
-        sys.exit(launch_menu())
+        from hostd_shell.bus import toggle_menu
+        sys.exit(toggle_menu())
     need("gi", "PySide6.QtQuick", "PySide6.QtQml", "PySide6.QtNetwork")
     from hostd_shell.app import run
     sys.exit(run(sys.argv))

@@ -23,7 +23,6 @@ from hostd_shell.ui.status import Strip
 @QmlUncreatable("The app makes it.")
 class Shell(QObject):
     # What the app listens to.
-    menuClosed = Signal()  # the menu was hidden: its launcher can end
     noticeClosed = Signal(int, int)  # id, reason (the notification spec's)
 
     def __init__(self, api, tokens, now=datetime.datetime.now, look_path=None, has_icon=None, menu_path=None,
@@ -37,6 +36,7 @@ class Shell(QObject):
             ask, post = daemon.ask, daemon.request
         else:
             ask, post = self._ask_now, self._post_now
+        self.ask = ask
         self.daemon, self.events = daemon, None
         self._backdrop = Backdrop(tokens, now, look_path, self)
         self._clock = Clock(now, self)
@@ -50,7 +50,6 @@ class Shell(QObject):
         self._backdrop.folderChanged.connect(self._menu.look_changed)
         self._menu.loader.watch(sources.INSTANCES, self._strip.set_instances)
         self._menu.loader.watch(sources.APPS, self._strip.set_apps)
-        self._menu.closed.connect(self.menuClosed)
         self._notices.closed.connect(self.noticeClosed)
 
     # --- reaching hostd when it can be had at once ---
@@ -96,7 +95,13 @@ class Shell(QObject):
         osd = notices.osd_for(ev)
         if osd is not None:
             self._osd.show(*osd)
+        if kind == "audio.changed":  # hostd says only that; how loud it is now is asked for
+            self.ask("/v1/audio", self._volume)
         self._menu.on_event(kind)
+
+    def _volume(self, answer):
+        if answer.ok and isinstance(answer.payload, dict) and answer.payload.get("available"):
+            self._osd.show(*notices.osd_for({"type": "audio.volume.changed", "data": answer.payload}))
 
     # --- for the bus (notifications) and the app ---
 
@@ -112,6 +117,14 @@ class Shell(QObject):
 
     def hideMenu(self):  # noqa: N802
         self._menu.hideMenu()
+
+    def toggleMenu(self):  # noqa: N802 - the bus and the controllers call it
+        """Up if hidden (notices that waited for it expire), away if up.
+        Whether it is up."""
+        up = self._menu.toggleMenu()
+        if up:
+            self._notices.expire()
+        return up
 
     # --- for QML: the objects, each typed ---
 

@@ -70,7 +70,8 @@ pub struct App {
     pub launcher: bool,
     /// GPU class.
     pub gpu: Gpu,
-    /// Window apps: the command. Services: empty.
+    /// Window apps from a desktop entry: the command (run in a transient unit).
+    /// Quadlet apps (services, and window apps in a container): empty, their unit is Quadlet's.
     #[serde(skip)]
     pub exec: Vec<String>,
     /// Window apps: the command that asks it to quit.
@@ -78,9 +79,15 @@ pub struct App {
     pub stop: Vec<String>,
     /// The systemd unit an instance runs in.
     pub unit: String,
-    /// The window's Wayland app ID or X11 class (`StartupWMClass`, else the ID).
+    /// The window's Wayland app ID or X11 class (`StartupWMClass`; a Steam game's
+    /// `steam_app_<id>`; else the ID).
     #[serde(skip)]
     pub window: String,
+    /// Its Flatpak, when the entry runs one (`flatpak run <id>`): it leaves hostd's
+    /// unit for a scope of its own, and `flatpak kill` closes it. Not a launcher's
+    /// game (closing a game must not close Steam).
+    #[serde(skip)]
+    pub flatpak: Option<String>,
     /// Services: Podman secrets hostd creates (random) if missing and shows in the menu.
     #[serde(skip)]
     pub shown_secrets: Vec<String>,
@@ -99,6 +106,9 @@ pub struct Status {
 /// Where the catalog looks. `Dirs::from_env` gives the real locations.
 #[derive(Debug, Clone)]
 pub struct Dirs {
+    /// hostd's own desktop entries (`/usr/share/hostd/applications`): each takes
+    /// the place of the app with its ID, and only of one that is installed.
+    pub overrides: PathBuf,
     /// `applications` directories, highest precedence first.
     pub applications: Vec<PathBuf>,
     /// Root of Flatpak sandboxes (`~/.var/app`).
@@ -108,8 +118,7 @@ pub struct Dirs {
 }
 
 impl Dirs {
-    /// The XDG and Podman locations for the current user, with hostd's own
-    /// entries (`/usr/share/hostd/applications`) first.
+    /// The XDG and Podman locations for the current user, and hostd's own entries.
     #[must_use]
     pub fn from_env() -> Self {
         let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
@@ -117,17 +126,23 @@ impl Dirs {
         let data_home = env_dir("XDG_DATA_HOME", home.join(".local/share"));
         let config_home = env_dir("XDG_CONFIG_HOME", home.join(".config"));
         let data_dirs = std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
-        let mut applications = vec![PathBuf::from("/usr/share/hostd/applications"), data_home.join("applications")];
+        let mut applications = vec![data_home.join("applications")];
         applications.push(data_home.join("flatpak/exports/share/applications"));
         applications.push(PathBuf::from("/var/lib/flatpak/exports/share/applications"));
         applications.extend(data_dirs.split(':').filter(|d| !d.is_empty()).map(|d| Path::new(d).join("applications")));
         applications.dedup();
-        Dirs { applications, sandboxes: home.join(".var/app"), quadlet: config_home.join("containers/systemd") }
+        Dirs {
+            overrides: PathBuf::from("/usr/share/hostd/applications"),
+            applications,
+            sandboxes: home.join(".var/app"),
+            quadlet: config_home.join("containers/systemd"),
+        }
     }
 
     /// Every directory scanned, for change detection.
     fn all(&self) -> Vec<PathBuf> {
         let mut v = self.applications.clone();
+        v.push(self.overrides.clone());
         v.extend(sandbox_dirs(&self.sandboxes).into_iter().map(|(_, d)| d));
         v.extend(walk(&self.quadlet, "container").into_iter().filter_map(|p| p.parent().map(Path::to_path_buf)));
         v.push(self.quadlet.clone());
@@ -191,6 +206,21 @@ pub fn scan(dirs: &Dirs) -> Catalog {
                 }
                 Err(reason) => cat.problems.push(Problem { file, reason }),
             }
+        }
+    }
+    for file in walk(&dirs.overrides, "desktop") {
+        let id = desktop_id(&dirs.overrides, &file);
+        if cat.apps.get(&id).is_none_or(|a| a.unit.is_empty()) {
+            continue; // not installed (or hidden): nothing to take the place of
+        }
+        match read_desktop(&file, &id, None) {
+            Ok(Some(app)) => {
+                cat.apps.insert(id, app);
+            }
+            Ok(None) => {
+                cat.apps.insert(id.clone(), hidden(&id));
+            }
+            Err(reason) => cat.problems.push(Problem { file, reason }),
         }
     }
     cat.apps.retain(|_, a| !a.unit.is_empty());
@@ -264,6 +294,7 @@ fn hidden(id: &str) -> App {
         stop: Vec::new(),
         unit: String::new(),
         window: String::new(),
+        flatpak: None,
         shown_secrets: Vec::new(),
         status: None,
     }
@@ -294,6 +325,9 @@ fn read_desktop(file: &Path, id: &str, sandbox: Option<&str>) -> Result<Option<A
     if exec.is_empty() {
         return Err("empty Exec=".into());
     }
+    let flatpak = if sandbox.is_some() { None } else { flatpak_id(&exec) };
+    let window =
+        ini.get(s, "StartupWMClass").map(String::from).or_else(|| steam_window(&exec)).unwrap_or_else(|| id.into());
     if let Some(flatpak) = sandbox {
         let program = exec.remove(0);
         let mut cmd = vec!["flatpak".into(), "run".into(), format!("--command={program}"), flatpak.into()];
@@ -325,25 +359,63 @@ fn read_desktop(file: &Path, id: &str, sandbox: Option<&str>) -> Result<Option<A
         exec,
         stop: ini.get(s, "X-Hostd-Stop").map_or_default(ini::exec_args),
         unit: format!("hostd-{}.service", unit_escape(id)),
-        window: ini.get(s, "StartupWMClass").unwrap_or(id).into(),
+        window,
+        flatpak,
         shown_secrets: Vec::new(),
         status: None,
     }))
 }
 
-/// A Quadlet `.container` file as a background app.
+/// `flatpak run [options] <id> ...` → the Flatpak's ID.
+fn flatpak_id(exec: &[String]) -> Option<String> {
+    let mut args = exec.iter();
+    let program = args.next()?;
+    if !(program == "flatpak" || program.ends_with("/flatpak")) || args.next().map(String::as_str) != Some("run") {
+        return None;
+    }
+    args.find(|a| !a.starts_with('-')).cloned()
+}
+
+/// `steam steam://rungameid/<n>` → `steam_app_<n>`, the class Steam gives the game's window.
+fn steam_window(exec: &[String]) -> Option<String> {
+    exec.iter().find_map(|a| a.strip_prefix("steam://rungameid/")).map(|n| format!("steam_app_{n}"))
+}
+
+/// A Quadlet `.container` file: a background app, or with `X-Hostd-Surface=window`
+/// a window app (its window known by `X-Hostd-Window`, else the file's name).
 fn read_quadlet(file: &Path) -> Result<App, String> {
     let text = std::fs::read_to_string(file).map_err(|e| e.to_string())?;
     let ini = Ini::parse(&text).map_err(|e| e.to_string())?;
-    check_keys(&ini, "Unit", &["X-Hostd-Gpu", "X-Hostd-Folder", "X-Hostd-Secret", "X-Hostd-Icon", "X-Hostd-Status"])?;
+    check_keys(
+        &ini,
+        "Unit",
+        &[
+            "X-Hostd-Gpu",
+            "X-Hostd-Folder",
+            "X-Hostd-Secret",
+            "X-Hostd-Icon",
+            "X-Hostd-Status",
+            "X-Hostd-Surface",
+            "X-Hostd-Window",
+        ],
+    )?;
     let id = file.file_stem().and_then(|s| s.to_str()).ok_or("file name is not UTF-8")?.to_string();
     let unit = format!("{id}.service");
     let gpu = ini.get("Unit", "X-Hostd-Gpu").map_or(Ok(Gpu::None), parse_gpu)?;
+    let surface = match ini.get("Unit", "X-Hostd-Surface") {
+        None | Some("background") => Surface::Background,
+        Some("window") => Surface::Window,
+        Some(v) => return Err(format!("X-Hostd-Surface={v}: expected window or background")),
+    };
+    let window = match surface {
+        Surface::Window => ini.get("Unit", "X-Hostd-Window").unwrap_or(&id).to_string(),
+        Surface::Background => String::new(),
+    };
     let words = |k| ini.get("Unit", k).unwrap_or_default().split_whitespace().map(String::from).collect::<Vec<_>>();
     Ok(App {
         name: ini.get("Unit", "Description").unwrap_or(&id).into(),
-        icon: ini.get("Unit", "X-Hostd-Icon").unwrap_or_default().into(),
-        surface: Surface::Background,
+        icon: quadlet_icon(file, ini.get("Unit", "X-Hostd-Icon").unwrap_or_default()),
+        surface,
         folder: ini.get("Unit", "X-Hostd-Folder").unwrap_or_default().into(),
         under: None,
         requires: Vec::new(),
@@ -352,11 +424,22 @@ fn read_quadlet(file: &Path) -> Result<App, String> {
         exec: Vec::new(),
         stop: Vec::new(),
         unit,
-        window: String::new(),
+        window,
+        flatpak: None,
         shown_secrets: words("X-Hostd-Secret"),
         status: ini.get("Unit", "X-Hostd-Status").map(|u| Status { url: u.into() }),
         id,
     })
+}
+
+/// `X-Hostd-Icon`: a file in the app's folder (its full path, for the menu), else
+/// an icon name as it is.
+fn quadlet_icon(container: &Path, icon: &str) -> String {
+    let file = container.parent().map(|d| d.join(icon));
+    match file {
+        Some(f) if !icon.is_empty() && f.is_file() => f.to_string_lossy().into_owned(),
+        _ => icon.into(),
+    }
 }
 
 /// Unknown `X-Hostd-*` keys are typos: an error, not silently ignored.
@@ -450,10 +533,48 @@ mod tests {
 
     fn dirs(root: &Path) -> Dirs {
         Dirs {
-            applications: vec![root.join("hostd/applications"), root.join("share/applications")],
+            overrides: root.join("hostd/applications"),
+            applications: vec![root.join("share/applications")],
             sandboxes: root.join("var/app"),
             quadlet: root.join("containers/systemd"),
         }
+    }
+
+    #[test]
+    fn hostds_own_entry_only_takes_the_place_of_one_that_exists() {
+        let t = tempfile::tempdir().expect("tmp");
+        let r = t.path();
+        put(
+            r,
+            "hostd/applications/com.valvesoftware.Steam.desktop",
+            "[Desktop Entry]\nName=Steam\nExec=flatpak run com.valvesoftware.Steam -gamepadui\n",
+        );
+        let cat = scan(&dirs(r));
+        assert!(cat.apps.is_empty(), "Steam is not installed: no Steam in the menu: {:?}", cat.apps.keys());
+        put(
+            r,
+            "share/applications/com.valvesoftware.Steam.desktop",
+            "[Desktop Entry]\nName=Steam (desktop)\nExec=steam\n",
+        );
+        let cat = scan(&dirs(r));
+        assert_eq!(cat.apps["com.valvesoftware.Steam"].name, "Steam", "installed: hostd's entry in its place");
+    }
+
+    #[test]
+    fn an_app_folders_icon_file_is_found_next_to_its_container() {
+        let t = tempfile::tempdir().expect("tmp");
+        let r = t.path();
+        put(
+            r,
+            "containers/systemd/chromium/chromium.container",
+            "[Unit]\nX-Hostd-Surface=window\nX-Hostd-Icon=chromium.png\n[Container]\nImage=x\n",
+        );
+        put(r, "containers/systemd/chromium/chromium.png", "png");
+        put(r, "containers/systemd/web/web.container", "[Unit]\nX-Hostd-Icon=server\n[Container]\nImage=x\n");
+        let cat = scan(&dirs(r));
+        let icon = &cat.apps["chromium"].icon;
+        assert!(Path::new(icon).is_absolute() && icon.ends_with("chromium/chromium.png"), "{icon}");
+        assert_eq!(cat.apps["web"].icon, "server", "a name that is no file stays a name");
     }
 
     #[test]
@@ -513,6 +634,10 @@ mod tests {
             (Gpu::Game, Some("com.valvesoftware.Steam"), "Games/Steam")
         );
         assert_eq!(game.requires, ["com.valvesoftware.Steam"]);
+        assert_eq!(game.window, "steam_app_620", "a Steam game's window class");
+        assert_eq!(game.flatpak, None, "a game is not its launcher's Flatpak: closing it must not kill Steam");
+        assert_eq!(chromium.flatpak.as_deref(), Some("org.chromium.Chromium"));
+        assert_eq!(steam.flatpak.as_deref(), Some("com.valvesoftware.Steam"));
 
         let jupyter = &cat.apps["jupyter"];
         assert_eq!(

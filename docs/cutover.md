@@ -7,10 +7,8 @@ replaces hostd.
 
 ## Once, on your laptop
 
-1. The release key (README: Updates): create it, commit
-   `packaging/hostd-archive.asc`, add the secret `APT_SIGNING_KEY`.
-2. Tag the release: `git tag v2.0.0-alpha.1 && git push --tags`. CI builds the
-   package, signs the `apt` branch, and attaches the .deb to the release.
+1. Tag the release (README: Updates): CI attaches the .deb and its
+   `SHA256SUMS` to the GitHub release, where every machine's daily update finds it.
 
 ## On core, as serve: v1 out
 
@@ -44,7 +42,7 @@ echo 'include /usr/share/hostd/sway.conf' >> ~/.config/sway/config
 # The services, from apps/ (copy the folders), and their one hand-set secret.
 cp -r apps/jupyter ~/.config/containers/systemd/
 
-# The controller: input-remapper, Guide → Super, pad → arrows, A → Enter, B → Escape.
+# The controller needs nothing: Guide opens the menu (docs/decisions/0012).
 ```
 
 Then reboot three times. After each: `hostctl ps` lists Steam's and the

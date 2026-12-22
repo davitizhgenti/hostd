@@ -1,9 +1,12 @@
 import QtQuick
 import Hostd.Shell as Core
+import org.kde.layershell 1.0 as LayerShell
 
-// The menu: a full-screen window over the apps (its app_id is hostd-menu,
-// so hostd knows it). Shown while the shell says so; keys, clicks and the
-// wheel go to the shell, which decides what they do.
+// The menu: the whole screen on the compositor's overlay layer, over every
+// window (a game in full screen too), with the keyboard while it is up. Not
+// a window among the apps: an app opened from it maps and takes the focus
+// under it, and has it back when it hides. Shown while the shell says so;
+// keys, clicks and the wheel go to the shell, which decides what they do.
 Window {
     id: window
 
@@ -12,13 +15,54 @@ Window {
 
     title: "hostd"
     color: Theme.colorBg
-    visibility: !window.shell.menu.visible ? Window.Hidden : window.shell.menu.windowed ? Window.Windowed : Window.FullScreen
+    visible: window.shell.menu.visible
     onActiveChanged: window.shell.menu.setMenuActive(active)
+
+    // org.kde.layershell ships no type information: qmllint cannot check these.
+    // qmllint disable unresolved-type unqualified missing-property
+    LayerShell.Window.layer: LayerShell.Window.LayerOverlay
+    LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorBottom
+                             | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
+    LayerShell.Window.exclusionZone: -1
+    LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityExclusive
+    LayerShell.Window.scope: "hostd-menu"
+    // qmllint enable unresolved-type unqualified missing-property
     onClosing: (close) => { close.accepted = false; window.shell.menu.hideMenu() }
 
     Backdrop {
         look: window.shell.backdrop
         anchors.fill: parent
+    }
+
+    // The current item's banner (a game's), at the right, fading into the background.
+    Banner {
+        anchors.right: parent.right
+        width: Theme.layoutBannerWidth
+        height: parent.height
+        source: window.shell.menu.focus.banner !== undefined ? window.shell.menu.focus.banner : ""
+    }
+
+    // A service page's picture (the remote's QR code), level with its lines:
+    // whole and at full strength, so a camera reads it.
+    Image {
+        objectName: "picture"
+        anchors.right: parent.right
+        anchors.rightMargin: Theme.layoutSafeMargin
+        y: Place.listTop
+        z: 1 // over the wave
+        width: Theme.layoutPicture
+        height: Theme.layoutPicture
+        sourceSize: Qt.size(width, height)
+        fillMode: Image.PreserveAspectFit
+        source: window.shell.menu.focus.picture !== undefined ? window.shell.menu.focus.picture : ""
+        visible: source.toString() !== "" && window.shell.menu.panel === "" && window.shell.menu.question === ""
+    }
+
+    Wave {
+        x: 0
+        y: Theme.layoutWaveTop
+        width: parent.width
+        height: Theme.layoutWaveHeight
     }
 
     Item {
@@ -57,8 +101,8 @@ Window {
                 color: Theme.colorAccent
                 SequentialAnimation on opacity {
                     loops: Animation.Infinite
-                    NumberAnimation { to: 0; duration: 500 }
-                    NumberAnimation { to: 1; duration: 500 }
+                    NumberAnimation { to: 0; duration: Theme.motionBlink }
+                    NumberAnimation { to: 1; duration: Theme.motionBlink }
                 }
             }
         }
@@ -76,6 +120,7 @@ Window {
             anchors.left: parent.left
             anchors.bottom: parent.bottom
             anchors.margins: Theme.layoutSafeMargin
+            width: hints.x - x - Theme.spaceXl  // up to the hints, cut there
             role: "label"
             text: window.shell.menu.message
             color: window.shell.menu.messageError ? Theme.colorDanger : Theme.colorTextMuted
@@ -102,6 +147,7 @@ Window {
         Dialog { menu: window.shell.menu }
 
         Hints {
+            id: hints
             menu: window.shell.menu
             anchors.right: parent.right
             anchors.bottom: parent.bottom

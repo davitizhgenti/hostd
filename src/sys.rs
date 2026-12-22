@@ -8,6 +8,29 @@ const SINK: &str = "@DEFAULT_AUDIO_SINK@";
 
 /// `swaymsg args`. hostd may have started before sway: without `SWAYSOCK`,
 /// the newest sway socket in the runtime directory is used.
+/// `swaymsg` with `args`, on the session's socket even when `SWAYSOCK` is not set.
+pub(crate) fn swaymsg_command(args: &[&str]) -> tokio::process::Command {
+    let mut c = tokio::process::Command::new("swaymsg");
+    if std::env::var_os("SWAYSOCK").is_none()
+        && let Some(sock) = newest_sway_socket()
+    {
+        c.args(["-s", &sock]);
+    }
+    c.args(args);
+    c
+}
+
+/// A sway query (`-t get_tree`, ...) as JSON.
+pub(crate) async fn sway_json(args: &[&str]) -> Result<Value, String> {
+    let out = sway(args, None).await?;
+    serde_json::from_str(&out).map_err(|e| format!("swaymsg: {e}"))
+}
+
+/// Runs one sway command line (`;`-separated commands).
+pub(crate) async fn sway_command(command: &str) -> Result<(), String> {
+    sway(&[command], None).await.map(|_| ())
+}
+
 async fn sway(args: &[&str], stdin: Option<&[u8]>) -> Result<String, String> {
     let mut full: Vec<String> = Vec::new();
     if std::env::var_os("SWAYSOCK").is_none()
@@ -18,6 +41,11 @@ async fn sway(args: &[&str], stdin: Option<&[u8]>) -> Result<String, String> {
     full.extend(args.iter().map(|a| (*a).to_string()));
     let refs: Vec<&str> = full.iter().map(String::as_str).collect();
     cmd::run("swaymsg", &refs, stdin).await
+}
+
+/// Whether a sway session is there to talk to (its socket).
+pub(crate) fn sway_running() -> bool {
+    std::env::var_os("SWAYSOCK").is_some() || newest_sway_socket().is_some()
 }
 
 fn newest_sway_socket() -> Option<String> {
@@ -97,13 +125,33 @@ pub async fn action(kind: &str, args: &Value) -> Result<&'static str, String> {
     }
 }
 
-/// Brings the window of class/app ID `window` to the front.
+/// Brings the app whose windows have app ID or class `window` to the front:
+/// its workspace (`windows`), else its window wherever it is.
 pub async fn focus(window: &str) -> Result<(), String> {
-    let by_app = format!("[app_id=\"{window}\"] focus");
-    if sway(&[&by_app], None).await.is_ok() {
+    let ws = crate::windows::workspace(&window.to_lowercase());
+    let shown = sway_json(&["-t", "get_workspaces"]).await?;
+    if shown.as_array().is_some_and(|l| l.iter().any(|w| w["name"] == ws.as_str())) {
+        return sway_command(&format!("workspace \"{ws}\"")).await;
+    }
+    let name = regex_literal(window);
+    if sway_command(&format!("[app_id=\"(?i)^{name}$\"] focus")).await.is_ok() {
         return Ok(());
     }
-    sway(&[&format!("[class=\"{window}\"] focus")], None).await.map(|_| ())
+    sway_command(&format!("[class=\"(?i)^{name}$\"] focus")).await
+}
+
+/// Asks every window with app ID or class `window` to close (as its close button would).
+pub async fn close_windows(window: &str) -> Result<(), String> {
+    let name = regex_literal(window);
+    let by_app = sway_command(&format!("[app_id=\"(?i)^{name}$\"] kill")).await;
+    let by_class = sway_command(&format!("[class=\"(?i)^{name}$\"] kill")).await;
+    by_app.or(by_class)
+}
+
+/// `window` as a literal in a sway criterion (a PCRE): its special characters escaped.
+fn regex_literal(window: &str) -> String {
+    const SPECIAL: &str = "\\.^$|?*+()[]{}\"";
+    window.chars().flat_map(|c| if SPECIAL.contains(c) { vec!['\\', c] } else { vec![c] }).collect()
 }
 
 /// Goes back to the workspace that was in front before.

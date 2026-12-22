@@ -28,8 +28,11 @@ Item {
 
         Row {
             id: categories
-            x: Place.axis - cross.step / 2 - cross.menu.category * cross.step
-            Behavior on x { NumberAnimation { duration: Theme.motionBase; easing.type: Easing.OutCubic } }
+            // The category it is at, animated: a change of category slides
+            // the row, a change of the window's size does not.
+            property real at: cross.menu.category
+            Behavior on at { NumberAnimation { duration: Theme.motionBase; easing.type: Easing.OutCubic } }
+            x: Place.axis - cross.step / 2 - at * cross.step
 
             Repeater {
                 model: cross.menu.categories
@@ -50,7 +53,7 @@ Item {
                     objectName: "category/" + index
                     width: cross.step
                     height: Place.rowBottom - Place.rowTop
-                    opacity: isCurrent ? 1 : fits ? 0.4 : 0
+                    opacity: isCurrent ? 1 : fits ? 0.45 : 0
                     Behavior on opacity { NumberAnimation { duration: Theme.motionBase } }
 
                     MouseArea {
@@ -61,31 +64,43 @@ Item {
                         onClicked: cross.menu.clickCategory(category.index)
                     }
 
+                    // The current category: its icon on a lit square, with a soft
+                    // halo in the wave's hue (one shape for "current", as the rows).
+                    Rectangle {
+                        anchors.centerIn: categoryIcon
+                        width: Place.categoryTile + 2 * Theme.spaceS
+                        height: width
+                        radius: Theme.radiusCard
+                        color: Theme.colorWaveA
+                        opacity: category.isCurrent ? 0.25 : 0
+                        Behavior on opacity { NumberAnimation { duration: Theme.motionBase } }
+                    }
+                    Rectangle {
+                        objectName: "categoryTile/" + category.index
+                        anchors.centerIn: categoryIcon
+                        width: Place.categoryTile
+                        height: width
+                        radius: Theme.radiusCard
+                        color: Theme.colorText
+                        opacity: category.isCurrent ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: Theme.motionBase } }
+                    }
+
                     Icon {
                         id: categoryIcon
                         objectName: "categoryIcon/" + category.index
                         anchors.horizontalCenter: parent.horizontalCenter
+                        y: (Place.categoryTile - size) / 2
                         name: category.modelData.icon
                         size: Theme.layoutIconCategory
-                    }
-
-                    // The current category's bar, at the foot of its name.
-                    Rectangle {
-                        objectName: "categoryBar/" + category.index
-                        anchors.horizontalCenter: categoryIcon.horizontalCenter
-                        y: parent.height - height
-                        width: Theme.layoutIconCategory
-                        height: Theme.lineFocus
-                        color: Theme.colorAccent
-                        opacity: category.isCurrent ? 1 : 0
-                        Behavior on opacity { NumberAnimation { duration: Theme.motionBase } }
+                        tint: category.isCurrent ? Theme.colorBg : Theme.colorText
                     }
 
                     // Its space is always there; it shows on the current one only.
                     Txt {
                         objectName: "categoryName/" + category.index
                         anchors.horizontalCenter: categoryIcon.horizontalCenter
-                        y: Theme.layoutIconCategory + Theme.spaceS
+                        y: Place.categoryTile + Theme.spaceS
                         width: parent.width
                         height: Place.nameHeight
                         horizontalAlignment: Text.AlignHCenter
@@ -153,7 +168,7 @@ Item {
                 width: Place.columnWidth
                 y: -(cross.menu.headersBefore * Theme.layoutSection + cross.menu.rowsBefore * Theme.layoutItemHeight)
                 Behavior on y {
-                    enabled: list.sliding
+                    enabled: list.sliding && cross.menu.moving  // rows that arrive do not slide it
                     NumberAnimation { duration: Theme.motionBase; easing.type: Easing.OutCubic }
                 }
 

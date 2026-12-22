@@ -1,0 +1,34 @@
+# Chromium, as a window on the TV: hostd lists it as an app (X-Hostd-Surface),
+# starts it as this unit and knows its window by its Wayland app ID. Not started
+# at boot (no [Install]): it runs while it is open.
+[Unit]
+Description=Chromium
+X-Hostd-Surface=window
+X-Hostd-Window=chromium
+# Its icon in the menu: a file in this folder (Debian's, from the image).
+X-Hostd-Icon=chromium.png
+
+[Container]
+Image=chromium-build.build
+ContainerName=chromium
+# One name for the machine it runs on: Chromium locks its profile under it, and a
+# new name each start would read a lock left by a hard stop as "in use elsewhere".
+HostName=chromium
+# As the user, so the session's sockets are its own: the display (Wayland) and
+# the sound (PipeWire's Pulse socket), from the session's runtime folder, read-only.
+UserNS=keep-id
+Volume=%t:%t:ro
+Environment=XDG_RUNTIME_DIR=%t PULSE_SERVER=unix:%t/pulse/native HOME=/profile
+PodmanArgs=--env WAYLAND_DISPLAY
+# The GPU (Intel/AMD through Mesa), and room for Chromium's shared memory.
+AddDevice=/dev/dri
+ShmSize=1g
+# Its profile (logins, bookmarks) kept between runs.
+Volume=hostd-chromium_profile:/profile:U
+Exec=chromium --ozone-platform=wayland --user-data-dir=/profile --no-first-run --password-store=basic
+# Closed from the menu, it has 2 s to quit before it is stopped (Podman's default is 10).
+StopTimeout=2
+
+[Service]
+# The first start builds the image.
+TimeoutStartSec=900

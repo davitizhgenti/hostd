@@ -34,15 +34,15 @@ that connects nothing is deleted.
 | Daemon | Rust: errors and states must be handled, no nil, no data races |
 | TV shell | Python + QML, a view only, strict type checking; golden-image tests carry over |
 | Users | Just me, home LAN only |
-| Cut from v1 | Seats/user switching, deploy module, add-on system, podman-compose, hostd-setup/hostd-admin, own CA, scoped tokens, own controller input code, rule engine, demo module |
+| Cut from v1 | Seats/user switching, deploy module, add-on system, podman-compose, hostd-setup/hostd-admin, own CA, scoped tokens, rule engine, demo module |
 | GPU | Everything on the NVIDIA card; jobs win: a game is refused while a GPU job runs, and the menu says which job |
-| Updates | Signed apt repository; a health check after each update downgrades on failure |
+| Updates | GitHub releases (docs/decisions/0013); a health check after each update goes back on failure |
 
 Who does what:
 
 | Concern | Done by | Own code |
 | --- | --- | --- |
-| Window apps | Standard `.desktop` files, plus `X-Hostd-*` keys (`X-Hostd-Gpu=game`) | none (a format) |
+| Window apps | Podman Quadlet `.container` files with `X-Hostd-Surface=window` (docs/decisions/0015); `.desktop` files until their apps have moved | none (a format) |
 | Services, containers | Podman Quadlet `.container` / `.volume` files, plus `X-Hostd-*` keys in `[Unit]` | none (a format) |
 | Steam games | The `.desktop` files Steam writes in its Flatpak sandbox; hostd launches them with `-gamepadui` and keeps Steam running | tiny |
 | Running, restarting, logs, health, boot order | systemd and Podman (`HealthCmd`, `Notify=healthy`, network-online wait) | none |
@@ -50,13 +50,14 @@ Who does what:
 | API from the phone | Caddy, with basic auth, in front of hostd's unix socket | none |
 | CLI from the laptop | `ssh core hostctl ...`: a thin client over the unix socket, authenticated by SSH | small |
 | Secrets | Podman secrets (`Secret=` in Quadlet); hostd creates a missing one named by `X-Hostd-Secret` and shows it in the menu | small |
-| Controller in the menu | input-remapper (or equivalent) maps pads to keys; the shell handles keys only | none |
+| Controller in the menu | python3-evdev in the shell, never grabbing; pads become the keys the menu knows (see docs/decisions/0012) | small |
+| Phone or computer as a remote | `apps/remote`, optional: a page whose browser becomes an input device through uinput (docs/decisions/0016) | small |
 | Scenes | Executable scripts in `~/.config/hostd/scenes/` that call hostctl | none |
 | Rules | systemd units triggered by udev, `.path` or `.timer` | none |
-| Display, audio | `swaymsg`, `wpctl`, called directly | small |
+| Display, audio | `swaymsg`, `wpctl`, called directly; a workspace per app from sway's window events (docs/decisions/0014) | small |
 | GPU rule | NVML compute-process check before starting an `X-Hostd-Gpu=game` app | small |
 | Root setup | One `hostd` .deb: packages, NVIDIA driver 580 + container toolkit, Caddy, sysctl, udev, linger | none (packaging) |
-| Updates | apt verifies the signed repository; a short script health-checks and downgrades | short script |
+| Updates | a short script installs the newest GitHub release's .deb, health-checks, and goes back | short script |
 
 ## 3. What hostd owns
 
@@ -134,9 +135,9 @@ one is green.
 | --- | --- | --- |
 | M0 | Workspace, CI gates, size budget, CLAUDE.md + hook, .deb build, VM test harness | An empty hostd .deb installs, starts and is removed cleanly in the VM |
 | M1 | `catalog`, `launch`, `state`, `hostctl`, shell on the event stream | Chromium starts from the menu and via `ssh core hostctl`; a new app file appears in the menu within a second (a test covers v1's lost-refresh bug, `deploy/files/shell/hostd_shell/ui/menu.py:396-401`) |
-| M2 | Steam via its `.desktop` files, input-remapper mapping, `swaymsg`/`wpctl` | Steam opens in Big Picture; a game from the menu runs in Big Picture; a controller navigates the menu |
+| M2 | Steam via its `.desktop` files, the shell's controller reader, `swaymsg`/`wpctl` | Steam opens in Big Picture; a game from the menu runs in Big Picture; a controller navigates the menu |
 | M3 | Quadlet services, Caddy snippets, `secrets`, `gpu`; migrate Jupyter and Opportunities | Both over HTTPS with one trusted root; Jupyter's token shown in the menu; a game refused while a CUDA job runs; containers have network after a cold boot |
-| M4 | The scenes and rules in use, as scripts and units; apt repository and rollback script | A bad release rolls back by itself in the VM |
+| M4 | The scenes and rules in use, as scripts and units; update from GitHub releases and rollback script | A bad release rolls back by itself in the VM |
 | M5 | Cutover | core reinstalled from scratch with the .deb, rebooted 3 times, everything up with no manual step; v1 deleted |
 | Later | Dolphin and other apps as app folders | — |
 
@@ -156,8 +157,9 @@ one is green.
   covers it.
 - **Caddy's root is not name-constrained:** a root trusted on the laptop could
   sign for any name. Accepted for a single-user LAN.
-- **Controller handling:** Wiimote and per-player features are dropped; check in
-  M2 that input-remapper is good enough on the TV.
+- **Controller handling:** Wiimote and per-player features are dropped.
+  input-remapper was not good enough on the TV; the shell reads pads itself
+  (docs/decisions/0012).
 - **Steam's `.desktop` files:** confirm in M2 that Steam writes one for every
   installed game in the Flatpak sandbox.
 - **Flatpak Steam quirks** under `-gamepadui` (power menu, fullscreen): power

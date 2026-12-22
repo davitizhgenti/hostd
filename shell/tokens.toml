@@ -1,10 +1,10 @@
 # hostd's design tokens: the one place its look is defined.
 #
-# The shell (the menu, notices, the OSD, the background), Sway's fallback
-# background and the docs site take their colors, type, sizes and timing
-# from here. After a change: go generate ./deploy (writes the shell's
-# Theme.qml, tokens.json, the docs copy and Sway's color); CI fails when
-# they are out of date. See docs/design.md.
+# The shell (the menu, notices, the OSD, the background) takes its colors,
+# type, sizes, corners and timing from here. After a change: run
+# scripts/tokens.py (writes the shell's Theme.qml and tokens.json); make check
+# fails when they are out of date, and the shell's tests fail on a color, a
+# text size or a corner that does not come from Theme.
 #
 # Sizes are px on a 1080-pixel-high screen; the shell scales them with the
 # screen's height (never below 70 %, so every common screen from 756 pixels high up has the same proportions). Times are milliseconds.
@@ -20,6 +20,8 @@ accent         = "#f2f2f4" # what is current: the text's own color
 positive       = "#8cc4a2" # running, done
 warning        = "#dcb872" # starting, skipped
 danger         = "#e07e7e" # errors, closing, critical notices
+wave-a         = "#7fa8e0" # the wave behind the menu: its two hues
+wave-b         = "#a894e0"
 # A device's own color (its pointer, its mark): eight, told apart on dark.
 device-blue    = "#7fa8e0"
 device-orange  = "#e0a070"
@@ -58,14 +60,25 @@ xxxl = 64
 hair  = 1 # dividers, panel edges
 focus = 2 # the underline of what is current
 
+[radius] # one corner for everything square: cards, tiles, key caps, the current category
+card = 4
+
 [motion]
 fast = 120 # opacity, color
 base = 220 # sliding: the category row, the item column, the panel
+slow = 1000 # the background's color, changing
+blink = 500 # the filter's caret, each half of a blink
+wave = 60000 # the wave drifts across the screen once in this long
 
 [layout]
 safe-margin   = 48  # kept clear at the screen's edges (projectors and TVs crop)
-cross-y       = 288 # the top of the category row
-column-width  = 1040 # the list's block, centred on the screen: icons at its left edge, states at its right
+cross-y       = 232 # the top of the category row
+cross-left    = 400 # the list's left edge: the current category sits over its icon column (the cross)
+column-width  = 760 # the list's block: icons at its left edge, states at its right
+banner-width  = 1180 # the current item's banner, at the right edge, fading into the ground
+picture       = 440  # a service page's picture (a QR code), at the right edge, level with the list
+wave-top      = 660 # the wave's band: under the list's first rows, over the hints
+wave-height   = 240
 category-step = 184 # from one category to the next
 icon-category = 64
 icon-item     = 40
@@ -77,7 +90,7 @@ panel-width   = 640 # the options panel at the right edge
 notice-width  = 600
 osd-width     = 440
 strip-width   = 640 # the status strip at the top left: never wider, so it stays clear of the clock
-pointer       = 16  # the pointer's square, a mouse's or a Wii Remote's
+pointer       = 24  # the mouse's pointer: a lit square, seen from the couch
 
 # The background in its "month" mode: the month gives the hue (as the PSP
 # did), the time of day the lightness. Muted; only their hue and saturation

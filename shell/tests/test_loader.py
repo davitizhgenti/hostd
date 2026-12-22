@@ -14,7 +14,7 @@ from test_nav import TOKENS, make  # noqa: E402
 
 import fixtures  # noqa: E402
 from hostd_shell import api as hapi  # noqa: E402
-from hostd_shell import background, menu, views  # noqa: E402
+from hostd_shell import background, menufile, views  # noqa: E402
 from hostd_shell import input as inp  # noqa: E402
 from hostd_shell.core import context, loader, nav, sources, store  # noqa: E402
 from hostd_shell.core.driver import Driver  # noqa: E402
@@ -42,7 +42,7 @@ def tabs_and_cats(menu_text=fixtures.MENU):
     path = os.path.join(tempfile.mkdtemp(), "menu.toml")
     with open(path, "w") as f:
         f.write(menu_text)
-    tabs, _ = menu.load(path, lambda name: True)
+    tabs, _ = menufile.load(path, lambda name: True)
     return tabs, views.categories(tabs)
 
 

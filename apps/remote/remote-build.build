@@ -1,0 +1,5 @@
+# The image: the remote's server and page (Containerfile).
+[Build]
+ImageTag=localhost/hostd-remote:latest
+File=Containerfile
+SetWorkingDirectory=unit

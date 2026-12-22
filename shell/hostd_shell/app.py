@@ -5,7 +5,7 @@ import json
 import os
 import sys
 
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import QTimer, QUrl
 from PySide6.QtGui import QFont, QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 
@@ -54,6 +54,30 @@ def engine_for(app, shell):
     return engine
 
 
+def place(app, engine):
+    """Every surface on the TV (core/screens.py), sized for it. A layer surface
+    is tied to its screen when it is shown: one that moves is hidden and shown
+    again there. Run again whenever a screen comes or goes."""
+    from hostd_shell.core import screens
+    by_name = {s.name(): s for s in app.screens()}
+    name = screens.tv(list(by_name))
+    if name is None:
+        return
+    screen = by_name[name]
+    theme = engine.singletonInstance("Hostd", "Theme")
+    theme.setProperty("scale", scale_for(screen.size().height()))
+    theme.setProperty("screenWidth", screen.size().width())
+    for window in engine.rootObjects():
+        if window.screen() is screen:
+            continue
+        shown = window.isVisible()
+        if shown:
+            window.setVisible(False)
+        window.setScreen(screen)
+        if shown:
+            window.setVisible(True)
+
+
 def initial_properties(name, shell):
     """What a surface draws from."""
     return {"Menu": {"shell": shell}, "Background": {"look": shell.backdrop}, "OsdLayer": {"display": shell.osd},
@@ -69,14 +93,12 @@ def load(engine, name, shell):
 def run(argv):
     app = QGuiApplication(argv)
     app.setApplicationName("hostd-shell")
-    app.setDesktopFileName("hostd-menu")  # the menu window's app_id: how hostd knows it
+    app.setDesktopFileName("hostd-menu")  # the surfaces' app_id (the menu, notices, OSD)
     t = tokens()
     app.setFont(QFont(t["font"]["text"]))
     daemon = Daemon()
     shell = Shell(None, t, daemon=daemon, has_icon=lambda name: app_icon(name) is not None,
                   has_tab_icon=lambda name: svg(name, "#000000") is not None)
-    if not daemon.token:
-        print("hostd-shell: no token: set HOSTD_TOKEN or create ~/.config/hostd/local.token", file=sys.stderr)
 
     from hostd_shell.bus import SHELL_NAME, Bus  # the session bus: not needed by the tests
 
@@ -93,13 +115,19 @@ def run(argv):
         surfaces = SURFACES
     if "--gallery" not in argv and not layer_shell_present():
         print("hostd-shell: the layer-shell QML module is missing (qml6-module-org-kde-layershell): "
-              "sudo hostd-admin add shell, or sudo hostd-admin prepare", file=sys.stderr)
+              "reinstall hostd (sudo apt install --reinstall hostd)", file=sys.stderr)
         return EX_CONFIG
     for name in surfaces:
         if not load(engine, name, shell):
             print(f"hostd-shell: cannot load {name}.qml", file=sys.stderr)
             return 1
+    place(app, engine)
+    for change in (app.screenAdded, app.screenRemoved):  # the TV plugged in or out
+        change.connect(lambda _screen: QTimer.singleShot(0, lambda: place(app, engine)))
     shell.start()
+    if "--gallery" not in argv:
+        from hostd_shell import pads
+        app.pads = pads.start(shell, app)
     if "--menu" in argv:
         shell.showMenu()  # for trying it out: the menu without hostd's launcher
     return app.exec()

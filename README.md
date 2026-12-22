@@ -14,9 +14,30 @@ loginctl enable-linger "$USER"                 # the user's services run without
 ```
 
 In `~/.config/sway/config`: `include /usr/share/hostd/sway.conf`. That imports
-the session's variables into the user's systemd, starts the shell, and binds
-Super to the menu. To use a controller in the menu, map its Guide button to
-Super and its pad to the arrow keys and Enter/Escape in input-remapper.
+the session's variables into the user's systemd, starts the shell, binds Super
+to the menu (up, or away if it is up), and makes every app fill the screen and
+take the focus when it opens. The menu sits over every window, a game too;
+choosing an app puts it away, so the app is in front. A controller works with no setup: its Guide button opens
+and closes the menu, and while the menu is up the pad moves (A chooses, B goes
+back, X or Start shows the options, LB/RB change category). Games keep the pad:
+the shell never takes it from them. With neither at hand, a phone or a computer's
+browser can be the TV's mouse, keyboard and remote: `apps/README.md`, "The remote".
+
+## Keys in the menu
+
+Arrows move, Enter opens, Esc goes back, **Tab** shows an app's options (so do the
+Menu key and a right click), Del closes a running app, Super opens or puts away the
+menu. Typing on Apps filters it. The bottom right always names the keys that apply.
+
+## Screens
+
+With a TV plugged in, the menu and every app are on the TV, and a laptop's own
+panel (eDP, LVDS, DSI) shows a mirror of it; unplugged, the panel is the screen.
+`kanshi` (with `/usr/share/hostd/kanshi.conf`, started by `sway.conf`) runs
+`/usr/lib/hostd/screens` on each change, which starts or stops `wl-mirror`, keeps the pointer on the TV, and sends the sound to
+it (back to the machine's own speakers when it goes). Both
+are recommended packages: `sudo apt install kanshi wl-mirror`. A box with one
+screen needs neither.
 
 ## Apps
 
@@ -74,8 +95,11 @@ hostd notices the folder within a second: systemd is reloaded, the secret
 starts and shown in the service's options in the menu, and Caddy is reloaded
 for the new site. Only secrets named in `X-Hostd-Secret` are made by hostd; others
 (`Secret=` alone) you create: `printf VALUE | podman secret create NAME -`. Keys in `[Unit]`: `X-Hostd-Secret` (secrets to show),
-`X-Hostd-Gpu`, `X-Hostd-Folder`, `X-Hostd-Icon`, and `X-Hostd-Status` (a local
-URL answering the menu's status-page JSON). An unknown `X-Hostd-*` key is an
+`X-Hostd-Gpu`, `X-Hostd-Folder`, `X-Hostd-Icon` (an icon name, or an image file in the app's folder), `X-Hostd-Status` (a local
+URL answering the menu's status-page JSON; its `image`, a `data:` URL, is drawn beside the lines), and for an app with a window on the
+TV, `X-Hostd-Surface=window` and `X-Hostd-Window=` (its Wayland app ID or X11
+class): it is listed with the apps, and opening it starts its container (see
+`apps/chromium`). An unknown `X-Hostd-*` key is an
 error: `hostctl problems` lists every file that could not be used, and why.
 
 Trust Caddy's root certificate once on each device:
@@ -122,18 +146,19 @@ and symlinked libraries need no edit when the driver updates). A GTX 1050 Ti
 
 ## Updates
 
-`hostd-update.timer` (daily) installs a newer hostd from the `apt` branch of
-the repository, restarts every user's hostd, and goes back to the version
-before if one does not answer. It is off until there is a signing key, once:
+`hostd-update.timer` (daily) installs the newest hostd release from GitHub,
+restarts every user's hostd, and goes back to the version before if one does
+not answer (docs/decisions/0013). To release: set the version in `Cargo.toml`,
+commit, then tag it and push the tag:
 
 ```sh
-gpg --quick-gen-key "hostd release" ed25519 sign never
-gpg --armor --export "hostd release" > packaging/hostd-archive.asc     # commit this
-gpg --armor --export-secret-keys "hostd release"   # → the GitHub secret APT_SIGNING_KEY
+git tag v2.0.0-alpha.2 && git push origin v2.0.0-alpha.2
 ```
 
-From then on a tag `v<version>` (matching `Cargo.toml`) releases: CI builds the
-package, signs the repository, and every machine picks it up within a day.
+CI builds the package and attaches it, with its `SHA256SUMS`, to the GitHub
+release; every machine picks it up within a day. To update now:
+`sudo systemctl start hostd-update.service` (`journalctl -u hostd-update` says
+what it did).
 
 ## Develop
 

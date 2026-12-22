@@ -28,6 +28,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::set_permissions(&socket, std::fs::Permissions::from_mode(0o600))?;
 
     tokio::spawn(host::follow(host.clone(), poke));
+    tokio::spawn(hostd::windows::follow(host.clone()));
     eprintln!("hostd {} on {}", env!("CARGO_PKG_VERSION"), socket.display());
     let app = hostd::api::router(host);
     let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;

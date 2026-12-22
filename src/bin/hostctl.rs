@@ -7,8 +7,7 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-const USAGE: &str =
-    "usage: hostctl apps | ps | problems | open ID | close ID | restart ID | action TYPE [KEY=VALUE...] | get PATH";
+const USAGE: &str = "usage: hostctl apps | ps | problems | open ID | close ID | restart ID | switch ID | action TYPE [KEY=VALUE...] | get PATH";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -33,7 +32,7 @@ fn run(a: &[&str], sock: &Path) -> Result<String, String> {
         ["ps"] => call("GET", "/v1/instances", None).map(|v| table(&v, row_instance)),
         ["problems"] => call("GET", "/v1/apps/problems", None).map(|v| pretty(&v)),
         ["open", id] => call("POST", &format!("/v1/apps/{id}/open"), None).map(|v| pretty(&v)),
-        [verb @ ("close" | "restart"), id] => {
+        [verb @ ("close" | "restart" | "switch"), id] => {
             call("POST", &format!("/v1/instances/{id}/{verb}"), None).map(|v| pretty(&v))
         }
         ["action", kind, kv @ ..] => {
@@ -166,6 +165,7 @@ mod tests {
         for (args, line) in [
             (vec!["open", "steam"], "POST /v1/apps/steam/open HTTP/1.1"),
             (vec!["close", "steam"], "POST /v1/instances/steam/close HTTP/1.1"),
+            (vec!["switch", "steam"], "POST /v1/instances/steam/switch HTTP/1.1"),
             (vec!["restart", "lab"], "POST /v1/instances/lab/restart HTTP/1.1"),
             (vec!["problems"], "GET /v1/apps/problems HTTP/1.1"),
             (vec!["action", "audio.volume.set", "percent=+5"], "POST /v1/actions HTTP/1.1"),

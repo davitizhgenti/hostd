@@ -137,6 +137,22 @@ impl Systemd {
     }
 }
 
+/// A window app's transient unit: its command, its stop command, and gone once
+/// it ends, even with an error (an app closed by a signal often exits non-zero:
+/// it is closed, not failed).
+fn transient_properties<'a>(description: &'a str, exec: &[String], stop: &[String]) -> Vec<(&'static str, Value<'a>)> {
+    let cmd = |argv: &[String]| Value::from(vec![(argv[0].clone(), argv.to_vec(), false)]);
+    let mut props = vec![
+        ("Description", Value::from(description)),
+        ("ExecStart", cmd(exec)),
+        ("CollectMode", Value::from("inactive-or-failed")),
+    ];
+    if !stop.is_empty() {
+        props.push(("ExecStop", cmd(stop)));
+    }
+    props
+}
+
 impl Units for Systemd {
     async fn start_transient(
         &self,
@@ -147,12 +163,7 @@ impl Units for Systemd {
     ) -> Result<(), Error> {
         let m = self.manager().await?;
         let _ = m.reset_failed_unit(unit).await; // a failed unit of that name blocks the start
-        let cmd = |argv: &[String]| Value::from(vec![(argv[0].clone(), argv.to_vec(), false)]);
-        let mut props = vec![("Description", Value::from(description)), ("ExecStart", cmd(exec))];
-        if !stop.is_empty() {
-            props.push(("ExecStop", cmd(stop)));
-        }
-        m.start_transient_unit(unit, "replace", &props, &[]).await?;
+        m.start_transient_unit(unit, "replace", &transient_properties(description, exec, stop), &[]).await?;
         Ok(())
     }
 
@@ -196,6 +207,15 @@ impl Units for Systemd {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_closed_app_leaves_no_failed_unit_behind() {
+        let exec = ["foot".to_string()];
+        let props = transient_properties("Foot", &exec, &[]);
+        let collect = props.iter().find(|(k, _)| *k == "CollectMode").map(|(_, v)| v.to_string());
+        assert_eq!(collect.as_deref(), Some("\"inactive-or-failed\""));
+        assert!(!props.iter().any(|(k, _)| *k == "ExecStop"), "no stop command: none set");
+    }
 
     #[test]
     fn active_states() {

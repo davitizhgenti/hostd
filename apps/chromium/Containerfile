@@ -1,0 +1,8 @@
+# Chromium for the TV: Debian 13's own package, with the fonts a web page
+# expects and Mesa's drivers for the GPU.
+FROM docker.io/library/debian:trixie
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    chromium ca-certificates fonts-noto-core fonts-noto-color-emoji fonts-noto-cjk \
+    libgl1-mesa-dri libegl1 libgles2 mesa-va-drivers libpulse0 \
+ && rm -rf /var/lib/apt/lists/*

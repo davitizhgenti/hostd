@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from hostd_shell import api as hapi
 from hostd_shell import views
 
+UNREACHABLE = "Cannot reach hostd"  # how a message about hostd being out of reach starts
+
 
 @dataclass(frozen=True)
 class Answer:

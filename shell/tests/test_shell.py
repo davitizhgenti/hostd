@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)  # the shell
 sys.path.insert(0, ROOT)
 
-from hostd_shell import background, menu, notices, views  # noqa: E402
+from hostd_shell import background, menufile, notices, views  # noqa: E402
 from hostd_shell import input as inp  # noqa: E402
 
 
@@ -52,7 +52,7 @@ class AppsPage(unittest.TestCase):
     def test_running_row(self):
         r = self.rows[0]
         self.assertEqual((r.instance, r.mark, r.badge, r.subtitle), ("steam", "positive", "", ""))
-        self.assertEqual(r.call, views.Call("POST", "/v1/instances/steam/switch"))
+        self.assertEqual(r.call, views.Call("POST", "/v1/instances/steam/switch", leaves=True))
         self.assertEqual(self.titles(r.sheet), ["Bring to front", "Close", "Big Picture", "Dota 2"])
         self.assertEqual(r.sheet[1].tone, "danger")
 
@@ -78,9 +78,9 @@ class AppsPage(unittest.TestCase):
         rows, summary = views.apps_page([], APPS)
         steam = rows[0]
         self.assertEqual((steam.title, steam.value, steam.mark, steam.instance), ("Steam", "", "", ""))
-        self.assertEqual(steam.call, views.Call("POST", "/v1/apps/steam/open"))
+        self.assertEqual(steam.call, views.Call("POST", "/v1/apps/steam/open", leaves=True))
         self.assertEqual(self.titles(steam.sheet), ["Start", "Big Picture", "Dota 2"])
-        self.assertEqual(steam.sheet[1].call, views.Call("POST", "/v1/apps/steam/open", {"action": "bigpicture"}))
+        self.assertEqual(steam.sheet[1].call, views.Call("POST", "/v1/apps/steam/open", {"action": "bigpicture"}, leaves=True))
         self.assertEqual(summary, "2 apps")
 
     def test_instances_of_no_app_are_listed(self):
@@ -137,7 +137,7 @@ class Folders(unittest.TestCase):
 
 class Tabs(unittest.TestCase):
     def test_categories(self):
-        cats = views.categories([menu.Tab("Games", "gamepad-2", "tiles"), menu.Tab("Services", "server")])
+        cats = views.categories([menufile.Tab("Games", "gamepad-2", "tiles"), menufile.Tab("Services", "server")])
         self.assertEqual([c.name for c in cats], ["Apps", "Games", "Services", "Settings", "Status"])
         self.assertEqual([c.key for c in cats][:3], ["apps", "tab:Games", "tab:Services"])
         self.assertEqual((cats[1].kind, cats[1].root, cats[1].icon, cats[1].view), ("apps", ("Games",), "gamepad-2", "tiles"))
@@ -188,9 +188,9 @@ class Tiles(unittest.TestCase):
             ("header", "Local"), ("item", "Mario Kart Wii"), ("item", "Super Mario Galaxy"),
             ("item", "Steam"), ("item", "Loose Game")])
         dolphin, steam = rows[0], rows[2]
-        switch = views.Call("POST", "/v1/instances/steam/switch")
+        switch = views.Call("POST", "/v1/instances/steam/switch", leaves=True)
         self.assertEqual((steam.value, steam.call, steam.instance), ("2 games", switch, "steam"))
-        self.assertEqual((dolphin.value, dolphin.call), ("1 game", views.Call("POST", "/v1/apps/dolphin/open")))
+        self.assertEqual((dolphin.value, dolphin.call), ("1 game", views.Call("POST", "/v1/apps/dolphin/open", leaves=True)))
         self.assertIn("Dota 2", [o.title for o in steam.sheet])  # its options are the launcher's
 
     def test_running_first_in_a_group_and_the_state_as_second_line(self):
@@ -349,23 +349,23 @@ class MenuFile(unittest.TestCase):
         f = os.path.join(d, "menu.toml")
         with open(f, "w") as out:
             out.write(text)
-        return menu.load(f, has_icon)
+        return menufile.load(f, has_icon)
 
     def test_no_file_no_tabs(self):
-        self.assertEqual(menu.load("/nonexistent/menu.toml"), ([], ""))
-        self.assertEqual(menu.mtime("/nonexistent/menu.toml"), 0)
+        self.assertEqual(menufile.load("/nonexistent/menu.toml"), ([], ""))
+        self.assertEqual(menufile.mtime("/nonexistent/menu.toml"), 0)
 
     def test_tabs_in_order(self):
         tabs, problem = self.load('[[tab]]\nfolder = "Games"\nicon = "gamepad-2"\n[[tab]]\nfolder = "/Services/"\n',
                                   has_icon=lambda n: n == "gamepad-2")
-        self.assertEqual((tabs, problem), ([menu.Tab("Games", "gamepad-2"), menu.Tab("Services", "folder")], ""))
+        self.assertEqual((tabs, problem), ([menufile.Tab("Games", "gamepad-2"), menufile.Tab("Services", "folder")], ""))
 
     def test_view(self):
         tabs, problem = self.load('[[tab]]\nfolder = "Games"\nview = "tiles"\n')
-        self.assertEqual((tabs, problem), ([menu.Tab("Games", "folder", "tiles")], ""))
+        self.assertEqual((tabs, problem), ([menufile.Tab("Games", "folder", "tiles")], ""))
 
     def test_an_unknown_icon_is_the_folder(self):
-        self.assertEqual(self.load('[[tab]]\nfolder = "Games"\nicon = "nope"\n', lambda n: False)[0], [menu.Tab("Games")])
+        self.assertEqual(self.load('[[tab]]\nfolder = "Games"\nicon = "nope"\n', lambda n: False)[0], [menufile.Tab("Games")])
 
     def test_problems_give_no_tabs(self):
         for text, said in (('[[tab]\n', "menu.toml"),
@@ -462,6 +462,7 @@ class Input(unittest.TestCase):
     def test_keys(self):
         self.assertEqual(inp.verb_for_key("Key_Return"), inp.ACTIVATE)
         self.assertEqual(inp.verb_for_key("Key_F10", shift=True), inp.ACTIONS)
+        self.assertEqual(inp.verb_for_key("Key_Tab"), inp.ACTIONS, "on every keyboard; the Menu key is not")
         self.assertEqual(inp.verb_for_key("Key_Tab", shift=True), inp.PREV_TAB)
         self.assertIsNone(inp.verb_for_key("Key_A"))
         self.assertEqual(inp.verb_for_key("Key_Backspace"), inp.BACK)
@@ -538,6 +539,22 @@ class NoticeQueue(unittest.TestCase):
         self.assertEqual(notices.osd_for({"type": "audio.volume.changed", "data": {"muted": True}}), ("Volume", "Muted", 0))
         self.assertEqual(notices.osd_for({"type": "seat.switched", "data": {"user": "guest"}}), ("Screen", "guest", None))
         self.assertIsNone(notices.osd_for({"type": "instance.started"}))
+
+
+class PagePicture(unittest.TestCase):
+    """A service's page may show a picture (the remote's QR code)."""
+
+    def picture(self, image):
+        rows, _ = views.page_rows({"ok": True, "document": {"title": "R", "image": image, "sections": [
+            {"title": "Scan", "rows": [{"title": "Code", "value": "1234"}, {"title": "Address"}]}]}})
+        return {r.picture for r in rows if r.kind != views.HEADER}
+
+    def test_it_shows_whichever_line_is_current(self):
+        self.assertEqual(self.picture("data:image/svg+xml,x"), {"data:image/svg+xml,x"})
+
+    def test_only_a_picture_in_the_answer_itself(self):
+        for bad in (None, 5, "http://evil.example/x", "file:///x", "data:text/html,x", "data:image/png," + "x" * 300_000):
+            self.assertEqual(self.picture(bad), {""}, str(bad)[:40])
 
 
 class Hostile(unittest.TestCase):
@@ -628,7 +645,7 @@ class Entry(unittest.TestCase):
         out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
         self.assertEqual(out.returncode, 78, out.stderr)
         self.assertIn("a package is missing", out.stderr)
-        self.assertIn("hostd-admin", out.stderr)
+        self.assertIn("apt install --reinstall hostd", out.stderr)
 
     def test_the_unit_does_not_retry_a_missing_package(self):
         unit = os.path.join(os.path.dirname(ROOT), "packaging", "units", "hostd-shell.service")
@@ -650,6 +667,42 @@ class Theme(unittest.TestCase):
                 with open(os.path.join(qml, name)) as f:
                     src = f.read()
                 self.assertEqual(re.findall(r'"#[0-9a-fA-F]{3,8}"|Qt\.rgba?\(', src), [], name)
+
+
+class Style(unittest.TestCase):
+    """The look's guardrails: what QML may not say for itself. Text is Txt's
+    (one of four roles, one line, cut with an ellipsis, never wrapping into
+    what is under it); every color, corner and duration is a token; Theme.qml
+    is written from tokens.toml (make tokens)."""
+
+    QML = os.path.join(ROOT, "qml", "Hostd")
+    OWN = ("Theme.qml", "Txt.qml")
+
+    def sources(self):
+        for name in sorted(os.listdir(self.QML)):
+            if name.endswith(".qml") and name not in self.OWN:
+                with open(os.path.join(self.QML, name)) as f:
+                    yield name, re.sub(r"//.*", "", f.read())
+
+    def test_text_is_only_txt(self):
+        for name, src in self.sources():
+            self.assertEqual(re.findall(r"\bText\s*\{|TextEdit\s*\{", src), [], f"{name}: text is Txt, nothing else")
+            if name != "Icon.qml":  # a letter in place of an icon, sized by its square
+                self.assertEqual(re.findall(r"font\.(?:pixelSize|pointSize|family)", src), [], f"{name}: Txt sets the type")
+            self.assertEqual(re.findall(r"wrapMode|maximumLineCount", src), [], f"{name}: one line, elided (Txt)")
+
+    def test_corners_and_durations_are_tokens(self):
+        for name, src in self.sources():
+            self.assertEqual([r for r in re.findall(r"\bradius:\s*([^\n;}]+)", src)
+                              if not r.strip().startswith(("Theme.radius", "0"))], [], f"{name}: one corner (Theme.radius*)")
+            self.assertEqual(re.findall(r"duration:\s*\d", src), [], f"{name}: durations are Theme.motion* (0 in the tests)")
+
+    def test_txt_never_wraps(self):
+        with open(os.path.join(self.QML, "Txt.qml")) as f:
+            src = f.read()
+        self.assertIn("elide: Text.ElideRight", src)
+        self.assertIn("property int lines: 1", src)
+        self.assertIn("maximumLineCount: lines", src)
 
 
 if __name__ == "__main__":

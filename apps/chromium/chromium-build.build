@@ -1,0 +1,5 @@
+# The image: Debian 13's Chromium (Containerfile).
+[Build]
+ImageTag=localhost/hostd-chromium:latest
+File=Containerfile
+SetWorkingDirectory=unit

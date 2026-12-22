@@ -8,8 +8,6 @@ animate nothing; otherwise the model resets.
 
 from PySide6.QtCore import QAbstractListModel, QByteArray, Qt
 
-from hostd_shell import views
-
 ROLES = ("title", "subtitle", "value", "badge", "tone", "mark", "kind", "icon", "appIcon", "app",
          "level", "mono", "options", "key", "tile", "banner", "details")
 
@@ -69,19 +67,3 @@ class RowsModel(QAbstractListModel):
 
     def row(self, i):
         return self.rows[i] if 0 <= i < len(self.rows) else None
-
-    def index_of(self, key):
-        return next((i for i, r in enumerate(self.rows) if r.key() == key), -1)
-
-    def step(self, i, direction):
-        """The next row that can be chosen from i, going direction (1 or
-        -1); i itself if there is none."""
-        j = i + direction
-        while 0 <= j < len(self.rows):
-            if self.rows[j].kind != views.HEADER:
-                return j
-            j += direction
-        return i
-
-    def first(self):
-        return self.step(-1, 1) if self.rows else -1

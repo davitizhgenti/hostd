@@ -1,0 +1,6 @@
+# The remote's page in a real browser, against its real server (make remote).
+# No /dev/uinput here on purpose: it would move the mouse of the machine that tests.
+FROM docker.io/library/debian:trixie
+RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
+    chromium chromium-driver python3-selenium python3-aiohttp python3-evdev python3-segno fonts-inter fonts-noto-core caddy >/dev/null \
+ && rm -rf /var/lib/apt/lists/*

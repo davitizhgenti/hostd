@@ -59,6 +59,14 @@ STATUS = {"ok": True, "document": {"title": "Opportunities", "updated": "2026-02
         {"title": "Items stored", "value": "4 812"}, {"title": "New today", "value": "37"},
         {"title": "Sources with errors", "value": "1", "tone": "warning"}]}]}}
 
+# The remote's page (apps/remote): a picture, its QR code (here a square with a few modules).
+REMOTE = {"ok": True, "document": {"title": "Remote", "image": "data:image/svg+xml;charset=utf-8,"
+    "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath fill='%23fff' d='M0 0h12v12H0z'/%3E"
+    "%3Cpath d='M2 2h3v3H2zM7 2h3v3H7zM2 7h3v3H2zM7 7h1v1H7zM9 9h1v1H9z'/%3E%3C/svg%3E", "sections": [
+    {"title": "Scan, or open on any phone or computer", "rows": [
+        {"title": "Address", "value": "192.168.1.30:8890"}, {"title": "Code", "value": "4821"}]},
+    {"title": "Devices", "rows": [{"title": "iPhone, Safari", "badge": "connected", "tone": "positive"}]}]}}
+
 AUDIO = {"available": True, "percent": 70, "muted": False, "outputs": [
     {"name": "hdmi", "description": "GP107GL HDMI", "default": True},
     {"name": "usb", "description": "USB speakers", "default": False}]}
@@ -85,6 +93,7 @@ class FakeAPI:
     def __init__(self, reads=None):
         self.reads = copy.deepcopy(READS if reads is None else reads)
         self.sent = []
+        self.refuse = ""  # set: every call is refused with this message (hostd's 409)
 
     def get(self, path):
         if path not in self.reads:
@@ -96,6 +105,9 @@ class FakeAPI:
         if method == "GET":
             return self.get(path)
         self.sent.append((method, path, body))
+        if self.refuse:
+            from hostd_shell.api import APIError
+            raise APIError(self.refuse, "conflict", 409)
         if body and body.get("type") == "audio.volume.set":
             step = int(body["args"]["percent"])
             self.reads["/v1/audio"]["percent"] = max(0, min(150, self.reads["/v1/audio"]["percent"] + step))

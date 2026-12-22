@@ -18,18 +18,29 @@ Row {
             required property var modelData
             spacing: Theme.spaceS
 
-            // The button as a square key cap: a hairline box, so it reads as a key.
+            // The button as a square cap: a key's is a hairline box; a pad's A
+            // and Y are filled in their usual hues (choose, options), B is an edge.
             Item {
-                width: cap.implicitWidth + 2 * Theme.spaceS
+                readonly property color fill: hint.modelData.button === "A" ? Theme.colorPositive
+                                            : hint.modelData.button === "Y" ? Theme.colorWarning
+                                            : "transparent"
+                width: Math.max(height, cap.implicitWidth + 2 * Theme.spaceS)
                 height: cap.implicitHeight + Theme.spaceXs
                 anchors.verticalCenter: what.verticalCenter
                 Rectangle {
                     anchors.fill: parent
-                    color: "transparent"
-                    border.width: Theme.lineHair
+                    radius: Theme.radiusCard
+                    color: parent.fill
+                    border.width: parent.fill === Qt.color("transparent") ? Theme.lineHair : 0
                     border.color: Theme.colorTextMuted
                 }
-                Txt { id: cap; anchors.centerIn: parent; role: "label"; text: hint.modelData.button }
+                Txt {
+                    id: cap
+                    anchors.centerIn: parent
+                    role: "label"
+                    text: hint.modelData.button
+                    color: parent.fill === Qt.color("transparent") ? Theme.colorText : Theme.colorBg
+                }
             }
             Txt { id: what; role: "label"; muted: true; text: hint.modelData.what }
         }

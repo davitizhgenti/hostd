@@ -1,8 +1,7 @@
-"""One set of verbs for every input: keys and the mouse.
+"""One set of verbs for every input: keys, the mouse and controllers.
 
-The shell acts on verbs only, so the keyboard and the mouse do the same
-thing everywhere. Controllers reach it as keys: input-remapper maps a pad
-to the arrows, Enter and Escape (README: the menu).
+The shell acts on verbs only, so the keyboard, the mouse and a pad do the
+same thing everywhere (a pad's buttons: core/pad.py).
 """
 
 UP, DOWN, LEFT, RIGHT = "up", "down", "left", "right"
@@ -21,7 +20,7 @@ _KEYS = {
     "Key_Escape": BACK, "Key_Backspace": BACK, "Key_Back": BACK,
     "Key_Menu": ACTIONS,
     "Key_Delete": CLOSE,
-    "Key_Tab": NEXT_TAB, "Key_Backtab": PREV_TAB,
+    "Key_Tab": ACTIONS, "Key_Backtab": PREV_TAB,  # Tab: every keyboard has it, few laptops the Menu key
 }
 
 def verb_for_key(name, shift=False, typing=False):
@@ -38,13 +37,16 @@ def verb_for_key(name, shift=False, typing=False):
     return _KEYS.get(name)
 
 
-# What each verb is called on the screen: the hints name the keys.
-KEYS = {ACTIVATE: "Enter", BACK: "Esc", ACTIONS: "Menu", CLOSE: "Del", NEXT_TAB: "◀ ▶", UP: "▲ ▼"}
+# What each verb is called on the screen: the hints name the keys, or the
+# pad's buttons once a pad was used (a pad closes an app from its options).
+KEYS = {ACTIVATE: "Enter", BACK: "Esc", ACTIONS: "Tab", CLOSE: "Del", NEXT_TAB: "◀ ▶", UP: "▲ ▼"}
+PAD = {ACTIVATE: "A", BACK: "B", ACTIONS: "Y", NEXT_TAB: "◀ ▶", UP: "▲ ▼"}
 
 
-def hint_pairs(pairs):
+def hint_pairs(pairs, pad=False):
     """[(key, what)] for [(verb, what)]; verbs with no key are left out."""
-    return [(KEYS[v], what) for v, what in pairs if v in KEYS]
+    names = PAD if pad else KEYS
+    return [(names[v], what) for v, what in pairs if v in names]
 
 
 def hint_text(pairs):

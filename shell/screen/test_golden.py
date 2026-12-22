@@ -44,6 +44,8 @@ STATES = [
     ("03b-pointer", "Menu", [("pointer", 0.42, 0.575, 1)], "The pointer over a row (underlined); the selection stays"),
     ("17-service-page", "Menu+page", ["right", "right", "activate"],
      "A service that says what it is doing: its page, in the menu's own list"),
+    ("17b-service-picture", "Menu+picture", ["right", "right", "activate"],
+     "A service's page with a picture: the remote's QR code"),
     ("14-tabs", "Menu+tabs", ["right"], "The Games tab (tiles): a launcher heads its group"),
     ("14b-tiles-game", "Menu+tabs", ["right", "down"], "A game: its tile, and on the right its banner and details"),
     ("14c-tiles-other", "Menu+tabs", ["right"] + ["down"] * 4, "A game with no banner, in the Steam group"),
@@ -52,35 +54,45 @@ STATES = [
 ]
 
 
-def render(size, surface, steps):
+def opened(size, surface):
+    """The Screen a state is rendered on (a context manager)."""
     surface, _, extra = surface.partition("+")
     reads = None
-    if extra == "page":
+    if extra in ("page", "picture"):
         reads = copy.deepcopy(fixtures.READS)
         for a in reads["/v1/apps"]:
             if a["spec"]["id"] == "homeassistant":
                 a["spec"]["status"] = {"url": "http://127.0.0.1:8481/status"}
-        reads["/v1/catalog/homeassistant/status"] = fixtures.STATUS
-    with Screen(size, surface, reads=reads, tabs=extra in ("tabs", "page")) as s:
-        if steps == "notices":
-            s.shell.notify("Steam", "Download finished", "Dota 2 is ready to play", 0, 1, -1)
-            s.shell.notify("hostd", "Video memory nearly full", "3.9 GB of 4 GB in use", 0, 2, -1)
-        elif steps == "osd":
-            s.shell.osd.show("Volume", "70%", 70)
-        else:
-            for step in steps:
-                if isinstance(step, tuple) and step[0] == "pointer":
-                    _, px, py, row = step  # the pointer at px, py (shares of the screen), over row `row`
-                    w, h = s.size
-                    s.mute_hover()
-                    s.shell.pointers.mouseAt(w * px - 30, h * py, w, h)
-                    s.shell.pointers.mouseAt(w * px, h * py, w, h)
-                    s.shell.pointers.hover(row)
-                elif isinstance(step, tuple):
-                    s.key(*step)
-                else:
-                    s.verb(step)
-        s.settle()
+        reads["/v1/catalog/homeassistant/status"] = fixtures.STATUS if extra == "page" else fixtures.REMOTE
+    return Screen(size, surface, reads=reads, tabs=extra in ("tabs", "page", "picture"))
+
+
+def drive(s, steps):
+    """Puts the screen in a state: STATES' steps."""
+    if steps == "notices":
+        s.shell.notify("Steam", "Download finished", "Dota 2 is ready to play", 0, 1, -1)
+        s.shell.notify("hostd", "Video memory nearly full", "3.9 GB of 4 GB in use", 0, 2, -1)
+    elif steps == "osd":
+        s.shell.osd.show("Volume", "70%", 70)
+    else:
+        for step in steps:
+            if isinstance(step, tuple) and step[0] == "pointer":
+                _, px, py, row = step  # the pointer at px, py (shares of the screen), over row `row`
+                w, h = s.size
+                s.mute_hover()
+                s.shell.pointers.mouseAt(w * px - 30, h * py, w, h)
+                s.shell.pointers.mouseAt(w * px, h * py, w, h)
+                s.shell.pointers.hover(row)
+            elif isinstance(step, tuple):
+                s.key(*step)
+            else:
+                s.verb(step)
+    s.settle()
+
+
+def render(size, surface, steps):
+    with opened(size, surface) as s:
+        drive(s, steps)
         warnings = list(s.warnings)
         return s.grab().convertToFormat(QImage.Format_ARGB32), warnings
 

@@ -12,9 +12,9 @@ from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 from PySide6.QtQml import QmlElement, QmlUncreatable
 
 from hostd_shell import input as inp
-from hostd_shell import menu as menufile
-from hostd_shell import views
+from hostd_shell import menufile, views
 from hostd_shell.core import context, grid, hints, loader, nav
+from hostd_shell.core.sources import UNREACHABLE
 from hostd_shell.models import RowsModel
 from hostd_shell.ui import QML_IMPORT_MAJOR_VERSION, QML_IMPORT_NAME  # noqa: F401 - read by @QmlElement/
 
@@ -22,7 +22,6 @@ APPS = "apps"
 SAY_MS, ERROR_MS = 4000, 8000  # how long a message stays
 PAGE_MS = 3000  # a service's page asks again this often while it is open
 POLL_MS = 5000  # with the event stream down, the current category asks this often
-UNREACHABLE = "Cannot reach hostd"
 
 
 @QmlElement
@@ -34,7 +33,7 @@ class Menu(QObject):
     hintsChanged = Signal()
     messageChanged = Signal()
     visibleChanged = Signal()
-    closed = Signal()  # the menu was hidden: its launcher can end
+    movingChanged = Signal()  # before cursorChanged: whether the cursor's next move is the user's
 
     def __init__(self, tokens, ask, post, backdrop, now, has_icon=None, menu_path=None, has_tab_icon=None, parent=None):
         """ask(path, callback(sources.Answer)) and post(method, path, body,
@@ -49,8 +48,9 @@ class Menu(QObject):
         self.window = context.Window()
         self.pointers = None  # set by the shell: a key hides the mouse's pointer
         self.stream_up = lambda: True  # set by the shell: whether the event stream is open
-        self.fullscreen = True  # the tests show the menu in a window of a set size
         self._message, self._error = "", False
+        self._moving = True
+        self._pad = False  # the last input was a controller: the hints name its buttons
         self._told, self._options_row = None, None
         self.pending = set()
         self._debounce = QTimer(self, singleShot=True, interval=100, timeout=self._refresh_pending)
@@ -167,38 +167,31 @@ class Menu(QObject):
 
     @Property(str, notify=overlayChanged)
     def panel(self):
-        ov = self.nav.overlay
-        return "options" if isinstance(ov, nav.Options) else "level" if isinstance(ov, nav.Level) else ""
+        return hints.overlay(self.nav.overlay).panel
 
     @Property(str, notify=overlayChanged)
     def panelTitle(self):  # noqa: N802
-        ov = self.nav.overlay
-        return ov.row.title if isinstance(ov, (nav.Options, nav.Level)) else ""
+        return hints.overlay(self.nav.overlay).title
 
     @Property(int, notify=overlayChanged)
     def option(self):
-        ov = self.nav.overlay
-        return ov.option if isinstance(ov, nav.Options) else 0
+        return hints.overlay(self.nav.overlay).option
 
     @Property(str, notify=overlayChanged)
     def levelValue(self):  # noqa: N802
-        ov = self.nav.overlay
-        return ov.row.value if isinstance(ov, nav.Level) else ""
+        return hints.overlay(self.nav.overlay).value
 
     @Property(int, notify=overlayChanged)
     def levelLevel(self):  # noqa: N802
-        ov = self.nav.overlay
-        return ov.row.level if isinstance(ov, nav.Level) else 0
+        return hints.overlay(self.nav.overlay).level
 
     @Property(str, notify=overlayChanged)
     def question(self):
-        ov = self.nav.overlay
-        return ov.text if isinstance(ov, nav.Question) else ""
+        return hints.overlay(self.nav.overlay).question
 
     @Property(bool, notify=overlayChanged)
     def answerYes(self):  # noqa: N802
-        ov = self.nav.overlay
-        return ov.yes if isinstance(ov, nav.Question) else False
+        return hints.overlay(self.nav.overlay).yes
 
     @Property(str, notify=messageChanged)
     def message(self):
@@ -210,15 +203,22 @@ class Menu(QObject):
 
     @Property("QVariantList", notify=hintsChanged)
     def hintList(self):  # noqa: N802
-        return hints.hints(self.nav)
+        return hints.hints(self.nav, self._pad)
+
+    @Property(bool, notify=movingChanged)
+    def moving(self):
+        """Whether the list moved because the user moved (it slides), or
+        because rows arrived (it is put in place)."""
+        return self._moving
+
+    def _set_moving(self, moving):
+        if moving != self._moving:
+            self._moving = moving
+            self.movingChanged.emit()
 
     @Property(bool, notify=visibleChanged)
     def visible(self):
         return self.window.visible
-
-    @Property(bool, constant=True)
-    def windowed(self):
-        return not self.fullscreen
 
     # --- what the shell and the tests ask ---
 
@@ -263,6 +263,7 @@ class Menu(QObject):
     @Slot(str)
     def handle(self, verb):
         """The one place input turns into behaviour."""
+        self._set_moving(True)
         self._run(self.nav.handle(verb))
 
     @Slot(str, str, bool, result=bool)
@@ -271,6 +272,7 @@ class Menu(QObject):
         Whether the menu took it."""
         if self.pointers is not None:
             self.pointers.hide_mouse()
+        self._pad = False
         filtering = self.nav.apps_tab() and self.nav.overlay is None
         verb = inp.verb_for_key(name, shift, typing=filtering and bool(self.nav.filter))
         if verb is None:
@@ -281,6 +283,17 @@ class Menu(QObject):
                 self.set_filter(self.nav.filter + text)
                 return True
             return False
+        self.handle(verb)
+        return True
+
+    def pad(self, verb):
+        """A controller's verb (core/pad.py): taken only while the menu is
+        in front; the hints then name the pad's buttons. Whether it was taken."""
+        if not self.window.listening:
+            return False
+        if self.pointers is not None:
+            self.pointers.hide_mouse()
+        self._pad = True
         self.handle(verb)
         return True
 
@@ -298,14 +311,17 @@ class Menu(QObject):
     def clickItem(self, i, button="left"):  # noqa: N802 - called from QML
         """A click on a row: it becomes current and is opened (a right click:
         its options)."""
+        self._set_moving(True)
         self._run(self.nav.click_item(i, right=button == "right"))
 
     @Slot(int)
     def clickCategory(self, c):  # noqa: N802
+        self._set_moving(True)
         self._run(self.nav.click_category(c))
 
     @Slot(int)
     def clickOption(self, i):  # noqa: N802
+        self._set_moving(True)
         self._run(self.nav.click_option(i))
 
     @Slot(bool)
@@ -356,13 +372,20 @@ class Menu(QObject):
         self.reload_menu()
         self.refresh()
 
+    def toggleMenu(self):  # noqa: N802
+        """Super or Guide: up if it is hidden, away if it is up. Whether it is up."""
+        if self.window.visible:
+            self.hideMenu()
+        else:
+            self.showMenu()
+        return self.window.visible
+
     @Slot()
     def hideMenu(self):  # noqa: N802
         if self.window.hide():
             self.nav.dismiss()
             self._notify()
             self.visibleChanged.emit()
-            self.closed.emit()
 
     @Slot(bool)
     def setMenuActive(self, active):  # noqa: N802
@@ -422,12 +445,14 @@ class Menu(QObject):
         self._notify()
 
     def _send(self, e):
-        self.post(e.call.method, e.call.path, e.call.body, lambda r, refresh=e.refresh: self._sent(r, refresh))
+        self.post(e.call.method, e.call.path, e.call.body, lambda r, e=e: self._sent(r, e.refresh, e.call.leaves))
 
-    def _sent(self, result, refresh):
+    def _sent(self, result, refresh, leaves=False):
         if not result.ok:
             self.say(result.message, error=True)
             return
+        if leaves:
+            self.hideMenu()  # the app is in front: the menu is in its way
         text = views.result_text(result.payload)
         self.say(text, error=bool(text))
         if refresh:
@@ -451,6 +476,7 @@ class Menu(QObject):
 
     def _rows(self, key):
         """The navigator set the rows of a category."""
+        self._set_moving(False)
         self.pages[key].set_rows(self.nav.rows[key])
         if key == self.nav.category:
             self._notify()
@@ -459,9 +485,8 @@ class Menu(QObject):
         n = self.nav
         return {"cursor": (n.category, n.currents[n.category], n.section(), n.offset(), hints.focus_info(n.current_row()),
                            self.view, n.filter, tuple(n.paths[n.category]), n.summaries[n.category]),
-                "overlay": (self.panel, self.panelTitle, self.option, self.levelValue, self.levelLevel, self.question,
-                            self.answerYes),
-                "hints": hints.hints(n), "message": (self._message, self._error)}
+                "overlay": hints.overlay(n.overlay),
+                "hints": hints.hints(n, self._pad), "message": (self._message, self._error)}
 
     def _notify(self):
         ov = self.nav.overlay

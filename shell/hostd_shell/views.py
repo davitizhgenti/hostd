@@ -46,6 +46,7 @@ class Call:
     method: str
     path: str
     body: dict | None = None
+    leaves: bool = False  # done, the menu steps aside: a window comes to the front
 
 
 def local(what, value):
@@ -87,6 +88,7 @@ class Row:
     tile: str = ""  # the app's wide picture (a path), on its tile in a tiles tab
     banner: str = ""  # its banner (a path), beside the current tile
     details: str = ""  # a line or two about it, under the banner
+    picture: str = ""  # a service page's picture (a data: URL), beside its lines
 
     def key(self):
         """Its identity across refreshes, to keep the selection: an app's
@@ -320,7 +322,7 @@ def service_row(app, running, last):
                  Row("Restart", call=Call("POST", f"/v1/instances/{inst['id']}/restart"), icon="rotate-ccw")]
     else:
         state = "failed" if last and last.get("state") == "failed" else "stopped"
-        sheet = [Row("Start", call=open_call(app["id"]), icon="play")]
+        sheet = [Row("Start", call=open_call(app["id"], leaves=False), icon="play")]
     # Its secrets (a token to log in with) are read-only rows of its options.
     sheet += [Row(s["name"], value=s.get("value") or "not created yet", icon="key-round")
               for s in app.get("secrets") or []]
@@ -333,34 +335,43 @@ def service_row(app, running, last):
                tile=app.get("tile") or "", banner=app.get("banner") or "", details=app.get("details") or "")
 
 
+MAX_PICTURE = 256 * 1024  # characters
+
+
 def page_rows(answer):
     """The rows of a service's page, from hostd's answer to a status read
     ({ok, document: {title, updated, sections}} or {ok: false, error}):
-    each section a heading, each row a line as in any list. And the line
-    for the top of the screen."""
+    each section a heading, each row a line as in any list. Its image (a
+    data: URL: nothing is fetched) shows beside them. And the line for the
+    top of the screen."""
     answer = answer if isinstance(answer, dict) else {}
     doc = answer.get("document") if answer.get("ok") else None
     if not isinstance(doc, dict):
         why = answer.get("error") or "no answer"
         return [Row("Not answering", icon="info", tone="warning", subtitle=str(why))], ""
+    image = doc.get("image")
+    if not (isinstance(image, str) and image.startswith("data:image/") and len(image) <= MAX_PICTURE):
+        image = ""
     rows = []
     for sec in doc.get("sections") or []:
         if sec.get("title"):
             rows.append(Row(sec["title"], HEADER))
         for r in sec.get("rows") or []:
             rows.append(Row(r.get("title", ""), FACT, subtitle=r.get("subtitle", ""), value=r.get("value", ""),
-                            badge=r.get("badge", ""), tone=r.get("tone", ""), icon="activity"))
+                            badge=r.get("badge", ""), tone=r.get("tone", ""), icon="activity", picture=image))
     if not rows:
         rows = [Row("Nothing to report", icon="info")]
     return rows, doc.get("title", "") or ""
 
 
 def switch_call(instance):
-    return Call("POST", f"/v1/instances/{instance}/switch")
+    return Call("POST", f"/v1/instances/{instance}/switch", leaves=True)
 
 
-def open_call(app_id, action_id=None):
-    return Call("POST", f"/v1/apps/{app_id}/open", {"action": action_id} if action_id else None)
+def open_call(app_id, action_id=None, leaves=True):
+    """Starts an app; a window app's comes to the front (leaves), a
+    service's does not."""
+    return Call("POST", f"/v1/apps/{app_id}/open", {"action": action_id} if action_id else None, leaves)
 
 
 def app_sheet(app, children):

@@ -1,5 +1,5 @@
-"""Icons for QML, as images: image://icons/hostd/NAME/RRGGBB and
-image://icons/app/NAME.
+"""Icons for QML, as images: image://icons/hostd/NAME/RRGGBB,
+image://icons/app/NAME, and the menu's wave: image://icons/wave/RRGGBB/RRGGBB.
 
 hostd's own icons (icons/, from Lucide, ISC license) are strokes in
 currentColor: they are drawn in the color asked for, with thinner strokes
@@ -31,6 +31,36 @@ def svg(name, color):
     except OSError:
         return None
     return src.replace("currentColor", color).replace('stroke-width="2"', f'stroke-width="{STROKE}"')
+
+
+WAVE_W, WAVE_H = 1920, 240
+# Each line: (height of its middle, (cycles, amplitude, phase) twice, stroke opacity).
+WAVE_LINES = ((0.40, (1, 0.22, 0.0), (2, 0.08, 1.3), 0.24), (0.55, (1, 0.20, 0.7), (3, 0.06, 0.2), 0.13),
+              (0.68, (2, 0.12, 2.1), (1, 0.10, 0.9), 0.08))
+
+
+def wave_y(x, line):
+    import math
+    mid, (c1, a1, p1), (c2, a2, p2), _ = line
+    t = 2 * math.pi * x / WAVE_W
+    return WAVE_H * (mid + a1 * math.sin(c1 * t + p1) + a2 * math.sin(c2 * t + p2))
+
+
+def wave_svg(color_a, color_b):
+    """The wave behind the menu: a ribbon and three lines, each a whole
+    number of cycles across, so two side by side scroll without a seam."""
+    xs = range(0, WAVE_W + 1, 16)
+    lines = [" ".join(f"{'M' if i == 0 else 'L'}{x} {wave_y(x, ln):.1f}" for i, x in enumerate(xs)) for ln in WAVE_LINES]
+    top, bottom = WAVE_LINES[0], WAVE_LINES[1]
+    ribbon = (" ".join(f"{'M' if i == 0 else 'L'}{x} {wave_y(x, top):.1f}" for i, x in enumerate(xs))
+              + " " + " ".join(f"L{x} {wave_y(x, bottom):.1f}" for x in reversed(xs)) + " Z")
+    strokes = "".join(f'<path d="{d}" fill="none" stroke="#ffffff" stroke-opacity="{ln[3]}" stroke-width="1.5"/>'
+                      for d, ln in zip(lines, WAVE_LINES, strict=True))
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{WAVE_W}" height="{WAVE_H}" viewBox="0 0 {WAVE_W} {WAVE_H}">'
+            f'<defs><linearGradient id="r" x1="0" y1="0" x2="1" y2="0">'
+            f'<stop offset="0" stop-color="{color_a}" stop-opacity="0.05"/><stop offset="0.5" stop-color="{color_a}" '
+            f'stop-opacity="0.16"/><stop offset="1" stop-color="{color_b}" stop-opacity="0.05"/></linearGradient></defs>'
+            f'<path d="{ribbon}" fill="url(#r)"/>{strokes}</svg>')
 
 
 def render_svg(src, size):
@@ -77,6 +107,9 @@ class IconProvider(QQuickImageProvider):
             src = svg(name, "#" + (color or "ffffff"))
             if src is not None:
                 img = render_svg(src, want)
+        elif kind == "wave":
+            a, _, b = rest.partition("/")
+            img = render_svg(wave_svg("#" + a, "#" + (b or a)), want)
         elif kind == "app":
             icon = app_icon(rest)
             if icon is not None:

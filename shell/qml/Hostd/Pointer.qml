@@ -1,7 +1,7 @@
 import QtQuick
 
-// The mouse's pointer: a small flat square over everything. A dark line
-// outside keeps it visible on any background; it is filled while a button is
+// The mouse's pointer: a small lit square over everything. A dark line
+// outside keeps it visible on any background; it is an edge while a button is
 // held. It is shown only while the shell says it is in use (it fades after a
 // few seconds without moving, and goes while the keyboard is used).
 Item {
@@ -31,15 +31,8 @@ Item {
     }
     Rectangle {
         anchors.fill: parent
-        color: pointer.now.down ? pointer.tint : "transparent"
+        color: pointer.now.down ? "transparent" : pointer.tint
         border.width: Theme.lineFocus
         border.color: pointer.tint
-    }
-    Rectangle {
-        anchors.fill: parent
-        anchors.margins: Theme.lineFocus
-        color: "transparent"
-        border.width: Theme.lineHair
-        border.color: Theme.colorBg
     }
 }

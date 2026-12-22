@@ -10,7 +10,7 @@ import pathlib
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-BUDGET = {"rust": 3000, "shell": 6000}
+BUDGET = {"rust": 3000, "shell": 6000, "remote": 900}
 
 
 def code_lines(text, comment):
@@ -40,11 +40,20 @@ def shell():
     return total
 
 
+def remote():
+    """apps/remote: its Python and its page, without comments, tests and what is generated."""
+    base, total = ROOT / "apps" / "remote", 0
+    for f in [*base.glob("*.py"), *(base / "page").glob("*")]:
+        if f.suffix != ".png" and f.name not in ("tokens.css", "wave.svg", "icon.svg"):
+            total += code_lines(f.read_text(), "//" if f.suffix == ".js" else "#" if f.suffix == ".py" else "<!--")
+    return total
+
+
 def main():
     r, missing = rust()
     s = shell()
     ok = True
-    for name, n in (("rust", r), ("shell", s)):
+    for name, n in (("rust", r), ("shell", s), ("remote", remote())):
         over = n > BUDGET[name]
         ok &= not over
         print(f"{name:6} {n:5} / {BUDGET[name]} code lines{'  OVER BUDGET' if over else ''}")

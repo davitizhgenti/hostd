@@ -1,0 +1,3 @@
+# The user at the screen may add input devices (the remote: apps/remote,
+# docs/decisions/0016), as they may read controllers.
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"

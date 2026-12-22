@@ -8,9 +8,8 @@ import QtQuick
 //                    all centred on it
 //   the second line  under the title line, on the current row only
 // Every row is itemHeight high, so the rhythm never changes.
-// The current row is shown by its title's size, full opacity, and a flat
-// fill with a square bar at its left edge: a shape, not colour or size
-// alone. Nothing moves sideways and nothing is scaled. A header is a section label
+// The current row is shown by its title's size, full opacity, and a card
+// (a lit fill with a focus edge): a shape, not colour or size alone. Nothing moves sideways and nothing is scaled. A header is a section label
 // at the text column.
 Item {
     id: row
@@ -47,24 +46,18 @@ Item {
     objectName: tag + "/" + index
     implicitHeight: header ? Theme.layoutSection : Theme.layoutItemHeight
 
-    // The current row of a list: a lit flat fill, reaching past the block
-    // on both sides, and a bar at its left edge, as tall as what it holds.
+    // The current row of a list: a card, reaching past the block on both
+    // sides, as tall as what it holds: a lit fill and a focus edge, one corner.
     Rectangle {
-        objectName: row.tag + "Fill/" + row.index
+        objectName: row.tag + "Card/" + row.index
         visible: row.big && !row.header
         x: -Theme.spaceL
         width: row.width + 2 * Theme.spaceL
         height: row.subtitle !== "" ? row.height : row.line
-        color: Theme.colorText
-        opacity: 0.12
-    }
-    Rectangle {
-        objectName: row.tag + "Bar/" + row.index
-        visible: row.big && !row.header
-        x: -Theme.spaceL
-        width: Theme.spaceXs
-        height: row.subtitle !== "" ? row.height : row.line
-        color: Theme.colorAccent
+        radius: Theme.radiusCard
+        color: Qt.alpha(Theme.colorText, 0.1)
+        border.width: Theme.lineFocus
+        border.color: Theme.colorText
     }
 
     Txt {

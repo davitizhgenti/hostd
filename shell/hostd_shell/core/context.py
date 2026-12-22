@@ -1,6 +1,6 @@
-"""Whether the menu is in front and listening: a window that is shown, and
-that has the focus. Controller and pointer events count only then (hostd
-holds the pads while the menu is in front; at other times apps own them).
+"""Whether the menu is in front and listening: shown, and with the
+keyboard. A controller's buttons count only then (the shell never takes a
+pad from the apps: they see it all the time; Guide alone always counts).
 
 A state machine, kept plain on purpose: Qt's QStateMachine carries out its
 transitions through the event queue, so what is read right after an intent

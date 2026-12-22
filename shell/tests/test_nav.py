@@ -13,7 +13,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
 
 import fixtures  # noqa: E402
-from hostd_shell import background, menu, views  # noqa: E402
+from hostd_shell import background, menufile, views  # noqa: E402
 from hostd_shell import input as inp  # noqa: E402
 from hostd_shell.core import nav  # noqa: E402
 from hostd_shell.core.driver import Driver  # noqa: E402
@@ -30,7 +30,7 @@ def make(menu_text=None, api=None):
         path = os.path.join(tempfile.mkdtemp(), "menu.toml")
         with open(path, "w") as f:
             f.write(menu_text)
-        tabs, _ = menu.load(path, lambda name: True)
+        tabs, _ = menufile.load(path, lambda name: True)
     n = nav.Navigator(views.categories(tabs), tabs)
     d = Driver(n, api or fixtures.FakeAPI(), look=background.load("/nonexistent/ui.toml"), tokens=TOKENS)
     d.run([nav.Refresh(c.key) for c in n.cats])

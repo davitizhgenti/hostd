@@ -75,9 +75,11 @@ class Contract(unittest.TestCase):
                 icon = s.rect(f"categoryIcon/{c}")
                 self.assertTrue(icon[0] >= g["safe"] - TOL and icon[0] + icon[2] <= w - g["safe"] + TOL,
                                 f"{where}: category {c} shown across the safe margin: {icon}")
-        # The axis is the screen's centre; the list is a block centred on it.
-        self.near(g["axis"], w / 2, f"{where}: the axis is the screen's centre")
-        self.near(g["rowLeft"] + g["columnWidth"] / 2, w / 2, f"{where}: the list block is centred")
+        # The cross: the axis runs down through the item icons, left of the
+        # centre, and the list is a block from crossLeft that ends before the centre's far side.
+        self.near(g["axis"], g["iconAxis"], f"{where}: the axis is the icon column's")
+        self.assertLess(g["axis"], w / 2, f"{where}: the cross is left of the centre")
+        self.assertLessEqual(g["rowLeft"] + g["columnWidth"], w - g["safe"], f"{where}: the list block is on the screen")
         current = s.shell.menu.category
         self.near(cx(s.rect(f"categoryIcon/{current}")), g["axis"], f"{where}: current category on the axis")
 
@@ -351,6 +353,34 @@ class MenuLayout(Contract):
             self.assertEqual(titles, ["Dolphin", "Mario Kart Wii", "Super Mario Galaxy"])  # the folder is searched too
             self.assertTrue(s.shown("filter"))
             self.check(s, "filtered")
+
+
+class NoSlide(unittest.TestCase):
+    """A new size (the window's first, or a resize) is applied at once: only
+    a change the user made (the panel opening) is animated."""
+
+    def test_a_resize_does_not_move_the_closed_panel_across_the_screen(self):
+        with Screen((1280, 800)) as s:
+            s.engine.singletonInstance("Hostd", "Theme").setProperty("animate", 1)
+            s.window.setWidth(1920)
+            s.window.setHeight(1080)
+            s.settle()
+            self.assertGreaterEqual(s.rect("panel")[0], 1920 - TOL, "the closed panel stays off screen")
+
+    def test_rows_that_arrive_do_not_slide_the_list(self):
+        with Screen((1920, 1080)) as s:
+            menu = s.shell.menu
+            while menu.current_row().title != "VLC":
+                s.verb("down")
+            current = menu.current_row().title
+            s.engine.singletonInstance("Hostd", "Theme").setProperty("animate", 1)
+            s.api.reads["/v1/apps"].insert(0, {"spec": {"id": "aaa", "name": "Aaa", "surface": "window"}})
+            menu.refresh()  # an event: hostd lists one more app, above the current one
+            s.settle()
+            self.assertEqual(menu.current_row().title, current, "the cursor stays on its item")
+            top = s.engine.singletonInstance("Hostd", "Place").property("listTop")
+            self.assertLessEqual(abs(s.rect(f"item/{menu.current}")[1] - top), TOL,
+                                 "the current item is at the list's top at once")
 
 
 class Overlays(Contract):

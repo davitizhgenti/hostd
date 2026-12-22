@@ -93,7 +93,7 @@ class FocusInfo(unittest.TestCase):
         n, _ = make()
         info = hints.focus_info(n.current_row())
         self.assertEqual(info["title"], n.current_row().title)
-        self.assertEqual(set(info), {"title", "subtitle", "badge", "tone", "mark", "launcher", "banner", "details"})
+        self.assertEqual(set(info), {"title", "subtitle", "badge", "tone", "mark", "launcher", "banner", "details", "picture"})
 
 
 if __name__ == "__main__":

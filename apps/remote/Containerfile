@@ -1,0 +1,10 @@
+# The remote: Debian 13's Python, evdev, aiohttp and segno, wtype for letters
+# no US key types, and the menu's font.
+FROM docker.io/library/debian:trixie
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    python3-evdev python3-aiohttp python3-segno wtype libnotify-bin fonts-inter \
+ && rm -rf /var/lib/apt/lists/*
+COPY core.py server.py /remote/
+COPY page /remote/page
+CMD ["python3", "-u", "/remote/server.py"]

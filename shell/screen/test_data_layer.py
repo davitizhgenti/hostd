@@ -13,7 +13,7 @@ from test_daemon import wait_until
 
 import fixtures
 import harness  # the Qt application
-from hostd_shell import background, menu, views
+from hostd_shell import background, menufile, views
 from hostd_shell import input as inp
 from hostd_shell.core import loader, nav
 from hostd_shell.core.driver import Driver
@@ -32,7 +32,7 @@ class DataLayer(unittest.TestCase):
         path = os.path.join(tempfile.mkdtemp(), "menu.toml")
         with open(path, "w") as f:
             f.write(fixtures.MENU)
-        tabs, _ = menu.load(path, lambda name: True)
+        tabs, _ = menufile.load(path, lambda name: True)
         self.nav = nav.Navigator(views.categories(tabs), tabs)
         self.said = []
         self.timeout = 5000

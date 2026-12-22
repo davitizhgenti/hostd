@@ -44,7 +44,7 @@ Item {
             // Headings are section-high, every tile line a cell high (the shell counts them).
             y: -(tiles.menu.headersBefore * Theme.layoutSection + tiles.menu.rowsBefore * Place.cellHeight)
             Behavior on y {
-                enabled: tiles.sliding
+                enabled: tiles.sliding && tiles.menu.moving  // tiles that arrive do not slide it
                 NumberAnimation { duration: Theme.motionBase; easing.type: Easing.OutCubic }
             }
 

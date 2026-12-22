@@ -1,0 +1,82 @@
+#!/usr/bin/python3
+"""What follows from the screens that are on. kanshi runs this on every change
+of screens (/usr/share/hostd/kanshi.conf). With the TV and a laptop's own panel
+both on, the panel mirrors the TV (wl-mirror), the pointer stays on the TV, and
+the sound comes from it; with one screen, no mirror, and the machine's own
+speakers unless that screen is the TV. The shell and the apps are on the TV: the
+first screen that is not the panel (hostd's windows.rs, the shell's
+core/screens.py)."""
+
+import json
+import subprocess
+import sys
+import time
+
+INTERNAL = ("eDP", "LVDS", "DSI")
+
+
+def plan(active):
+    """(panel, tv) to mirror the TV onto the panel, or None."""
+    panels = [n for n in active if n.startswith(INTERNAL)]
+    others = [n for n in active if not n.startswith(INTERNAL)]
+    return (panels[0], others[0]) if panels and others else None
+
+
+def sound(dump, tv):
+    """The sound cards to switch, [(card, profile)], from pw-dump: to HDMI with
+    the TV on, away from it without. Only a card that has HDMI, and only to a
+    profile that is there now (a TV that takes sound)."""
+    out = []
+    for o in dump:
+        info = o.get("info") or {}
+        if (info.get("props") or {}).get("media.class") != "Audio/Device":
+            continue
+        params = info.get("params") or {}
+        profiles = [p for p in params.get("EnumProfile") or [] if p.get("name", "").startswith("output:")]
+        now = next((p.get("name", "") for p in params.get("Profile") or []), "")
+        hdmi = [p for p in profiles if "hdmi" in p["name"]]
+        if not hdmi or ("hdmi" in now) == tv:
+            continue
+        fits = [p for p in profiles if ("hdmi" in p["name"]) == tv and p.get("available") != "no"]
+        if fits:
+            out.append((str(o["id"]), str(max(fits, key=lambda p: p.get("priority", 0))["index"])))
+    return out
+
+
+def output(*command):
+    return subprocess.run(command, capture_output=True, text=True, check=True).stdout
+
+
+def set_sound(tv):
+    """A TV says a moment after its picture that it takes sound: asked for five seconds."""
+    for _ in range(5):
+        try:
+            switch = sound(json.loads(output("pw-dump")), tv)
+            for card, profile in switch:
+                output("wpctl", "set-profile", card, profile)
+        except (OSError, subprocess.CalledProcessError, ValueError) as e:
+            print(f"hostd screens: sound: {e}", file=sys.stderr)
+            switch = []
+        if switch or not tv:
+            return
+        time.sleep(1)
+
+
+def main():
+    active = [o["name"] for o in json.loads(output("swaymsg", "-t", "get_outputs")) if o.get("active")]
+    subprocess.run(["pkill", "-x", "wl-mirror"], check=False)
+    p = plan(active)
+    if p is not None:
+        subprocess.Popen(["wl-mirror", "--fullscreen-output", *p], start_new_session=True,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(["swaymsg", "focus", "output", p[1]], check=False, capture_output=True)  # the keyboard stays on the TV
+    # And the pointer: on the panel, beside the TV, it would be lost.
+    for kind in ("pointer", "touchpad"):
+        subprocess.run(["swaymsg", "--", "input", f"type:{kind}", "map_to_output", p[1] if p else "*"],
+                       check=False, capture_output=True)
+    set_sound(tv=any(not n.startswith(INTERNAL) for n in active))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
