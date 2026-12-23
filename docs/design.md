@@ -40,6 +40,8 @@ Every rule below is enforced by a test, so a change that breaks one fails
   at the right edge, level with the list, over the wave and never dimmed.
 - **The wave**: `wave-top`, `wave-height`, the `wave-a`/`wave-b` hues; one
   drift across in `motion.wave`, still when `Theme.animate` is 0 (the tests).
+- **The clock's corner**, top right: time, date, the connection (quiet while the
+  internet answers, its icon in the danger color when it does not), the summary.
 - **Reserved**: the safe margin on every edge (`layout.safe-margin`); the
   bottom for the hints and the message, which is cut before the hints.
 

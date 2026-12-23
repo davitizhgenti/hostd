@@ -63,6 +63,7 @@ class Screen:
         theme.setProperty("animate", 0)
         for c in self.shell.menu.nav.cats:
             self.shell.menu.refresh(c.key)
+        self.shell.menu.loader.refresh_watched({"/v1/network"})
         shellapp.load(self.engine, surface, self.shell)
         roots = self.engine.rootObjects()
         if not roots:

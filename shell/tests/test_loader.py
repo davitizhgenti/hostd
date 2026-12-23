@@ -34,7 +34,11 @@ def legacy_fetch(api, category, look, tokens, path=(), tabs=()):
         except hapi.APIError:
             audio = None
         return views.settings_page(audio, api.get("/v1/display"), look, tokens), ""
-    return views.status_page(api.get("/v1/version"), api.get("/v1/display")), ""
+    try:
+        network = api.get("/v1/network")
+    except hapi.APIError:
+        network = None
+    return views.status_page(api.get("/v1/version"), api.get("/v1/display"), network), ""
 
 
 def tabs_and_cats(menu_text=fixtures.MENU):
@@ -59,6 +63,7 @@ class SourcesParity(unittest.TestCase):
     def test_every_page_under_every_failure(self):
         tabs, cats = tabs_and_cats()
         missing_sets = [(), ("/v1/audio",), ("/v1/version",), ("/v1/display",), ("/v1/instances",), ("/v1/apps",),
+                        ("/v1/network",),
                         ("/v1/audio", "/v1/version")]
         for missing in missing_sets:
             api = fixtures.FakeAPI()
@@ -84,7 +89,7 @@ class SourcesParity(unittest.TestCase):
         by_key = {c.key: [d.path for d in sources.deps(nav.Source(c))] for c in cats}
         self.assertEqual(by_key["apps"], ["/v1/instances", "/v1/apps"])
         self.assertEqual(by_key["settings"], ["/v1/audio", "/v1/display"])
-        self.assertEqual(by_key["status"], ["/v1/version", "/v1/display"])
+        self.assertEqual(by_key["status"], ["/v1/version", "/v1/display", "/v1/network"])
 
 
 # the table the Shell used: events after which a category listed again, by its kind
@@ -243,6 +248,7 @@ class Events(unittest.TestCase):
         self.assertEqual(self.categories("app.catalog.changed"), apps)
         self.assertEqual(self.categories("audio.volume.changed"), {"settings"})
         self.assertEqual(self.categories("display.mode"), {"settings", "status"})
+        self.assertEqual(self.categories("network.changed"), {"status"})
         self.assertEqual(self.categories("device.connected"), set())
         self.assertEqual(self.categories("action.applied"), set())
         self.assertEqual(self.categories("window.focus"), set())

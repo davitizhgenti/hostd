@@ -46,6 +46,7 @@ class Dep:
 
 INSTANCES, APPS = "/v1/instances", "/v1/apps"
 AUDIO, DISPLAY, VERSION = "/v1/audio", "/v1/display", "/v1/version"
+NETWORK = "/v1/network"
 
 
 def page_path(app):
@@ -61,7 +62,7 @@ def deps(source):
         return [Dep(INSTANCES), Dep(APPS)]
     if kind == "settings":
         return [Dep(AUDIO, tolerant=True), Dep(DISPLAY)]
-    return [Dep(VERSION), Dep(DISPLAY)]
+    return [Dep(VERSION), Dep(DISPLAY), Dep(NETWORK, tolerant=True)]
 
 
 def build(source, answers, look, tokens):
@@ -78,7 +79,7 @@ def build(source, answers, look, tokens):
     if category.kind == "settings":
         audio = tolerated(answers[AUDIO], None)
         return views.settings_page(audio, answers[DISPLAY].need(), look, tokens), ""
-    return views.status_page(answers[VERSION].need(), answers[DISPLAY].need()), ""
+    return views.status_page(answers[VERSION].need(), answers[DISPLAY].need(), tolerated(answers[NETWORK], None)), ""
 
 
 def ask(api, path):

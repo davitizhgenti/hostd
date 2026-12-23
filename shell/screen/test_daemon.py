@@ -9,6 +9,7 @@ import unittest
 from fakehostd import FakeHostd
 from PySide6.QtCore import QCoreApplication, QTimer
 
+import harness  # noqa: F401 - makes the Qt application, with or without the other tests
 from hostd_shell.daemon import Daemon, Events
 
 

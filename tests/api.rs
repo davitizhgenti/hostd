@@ -438,3 +438,19 @@ async fn a_quadlet_container_can_be_a_window_app() {
     let (_, list) = call(&w, "GET", "/v1/instances").await;
     assert!(list.to_string().contains("\"id\":\"web\""), "its window says it runs: {list}");
 }
+
+#[tokio::test]
+async fn the_network_is_told_and_only_a_change_is_an_event() {
+    use hostd::net::{Link, Network};
+    let w = world().await;
+    let (status, v) = call(&w, "GET", "/v1/network").await;
+    assert_eq!((status, &v["link"], &v["internet"]), (StatusCode::OK, &json!("none"), &Value::Null));
+    let mut events = w.host.subscribe();
+    let wifi = Network { link: Link::Wifi, signal: Some(80), internet: Some(true), ..Network::default() };
+    w.host.set_network(wifi.clone()).await;
+    assert_eq!(events.try_recv().as_deref(), Ok("network.changed"));
+    w.host.set_network(Network { signal: Some(55), ..wifi }).await;
+    assert!(events.try_recv().is_err(), "a signal that moves is no event");
+    let (_, v) = call(&w, "GET", "/v1/network").await;
+    assert_eq!((&v["link"], &v["signal"], &v["internet"]), (&json!("wifi"), &json!(55), &json!(true)));
+}

@@ -64,7 +64,7 @@ class Hints(unittest.TestCase):
 
     def test_hints_follow_the_overlay(self):
         n, d = make()
-        go(n, d, inp.RIGHT)
+        go(n, d, inp.RIGHT, inp.RIGHT)
         row = next(r for r in n.page_rows() if r.confirm)
         to_row(n, d, row.title)
         self.assertIn("choose", self.buttons(n))

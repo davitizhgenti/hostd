@@ -148,7 +148,7 @@ class MenuLayout(Contract):
                 for n in range(1, 12):
                     s.verb("down")
                     self.check(s, f"{size_name} apps down {n}")
-                for c in ("settings", "status"):
+                for c in ("services", "settings", "status"):
                     s.verb("right")
                     self.check(s, f"{size_name} {c}")
                     s.verb("down", "down")
@@ -194,7 +194,7 @@ class MenuLayout(Contract):
         for size_name, size in SIZES.items():
             with Screen(size, tabs=True) as s:
                 self.check(s, f"{size_name} apps with tabs")
-                for c in ("Games", "Services", "Users", "Settings", "Status"):
+                for c in ("Games", "Services", "Settings", "Status"):
                     s.verb("right")
                     if c == "Games":
                         self.check_tiles(s, f"{size_name} {c} tab")
@@ -325,7 +325,7 @@ class MenuLayout(Contract):
     def test_level_panel(self):
         for size_name, size in SIZES.items():
             with Screen(size) as s:
-                s.verb("right", "activate")  # Settings: Volume
+                s.verb("right", "right", "activate")  # Settings: Volume
                 self.assertEqual(s.shell.menu.state()["panel"], "level", size_name)
                 g, h = self.grid(s), s.size[1]
                 level = s.rect("panelLevel")
@@ -337,7 +337,7 @@ class MenuLayout(Contract):
     def test_question_band(self):
         for size_name, size in SIZES.items():
             with Screen(size) as s:
-                s.verb("right", "down", "down", "down", "down", "activate")  # Settings: turning the screen off asks first
+                s.verb("right", "right", "down", "down", "down", "down", "activate")  # turning the screen off
                 self.assertTrue(s.shell.menu.state()["question"], f"{size_name}: no question")
                 w, h = s.size
                 band = s.rect("band")

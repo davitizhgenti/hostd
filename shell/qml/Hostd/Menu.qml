@@ -109,6 +109,7 @@ Window {
 
         Clock {
             ticker: window.shell.clock
+            status: window.shell.strip
             menu: window.shell.menu
             anchors.right: parent.right
             anchors.top: parent.top

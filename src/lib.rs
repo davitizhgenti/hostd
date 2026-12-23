@@ -10,6 +10,7 @@ pub mod cmd;
 pub mod gpu;
 pub mod host;
 pub mod ini;
+pub mod net;
 pub mod secrets;
 pub mod sys;
 pub mod units;

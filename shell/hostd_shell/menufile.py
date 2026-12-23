@@ -6,7 +6,8 @@ of their own, next to Apps.
     icon = "gamepad-2"   # one of the menu's icons; the folder icon if not
     view = "tiles"       # "list" (the default), or every app in it as tiles in one column, by launcher
 
-The tabs come after Apps, in the file's order. With no file there are no
+The tabs come after Apps, in the file's order; Services follows them, unless
+the file places it. With no file there are no
 tabs; a file that cannot be used gives none and says why.
 """
 

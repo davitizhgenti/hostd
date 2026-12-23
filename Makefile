@@ -74,7 +74,7 @@ SCREEN = timeout 600 $(PODMAN) run --rm -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONPA
 	-v $(CURDIR):/repo:Z -w /repo/shell/screen hostd-shell-test
 screen:
 	$(PODMAN) build -q -t hostd-shell-test -f shell/screen/Containerfile shell/screen >/dev/null
-	$(SCREEN) python3 -m unittest -q
+	$(SCREEN) sh -c "ls test_*.py | xargs -P 4 -n 1 python3 -m unittest -q"
 
 # The remote's page (apps/remote) in a real browser against its real server. Its input
 # device is a recorder: a real one would move this machine's mouse.

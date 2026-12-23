@@ -35,6 +35,8 @@ wait_for "run 'systemctl is-system-running --wait'" || true
 step "install $(basename "$deb"), the screen user's hostd and a headless sway"
 run "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -q /src/$deb >/tmp/apt.log 2>&1" \
     || { run "tail -30 /tmp/apt.log"; fail "apt could not install the package"; }
+# The internet does not answer at first (the last step lets it).
+run "cp /etc/hosts /tmp/hosts && echo 127.0.0.1 network-test.debian.org >> /etc/hosts"
 run "loginctl enable-linger screen"
 wait_for "as_screen 'test -S \$XDG_RUNTIME_DIR/hostd.sock'" || fail "hostd did not start"
 as_screen 'mkdir -p ~/.config/sway ~/.config/systemd/user ~/.local/share/applications
@@ -95,6 +97,12 @@ as_screen 'hostctl open xeyes' >/dev/null || fail "open xeyes with the mirror on
 wait_for "test \"\$(field '[\"front\"]')\" = xeyes" || fail "xeyes did not come to the front with the mirror on"
 [ "$(field '["outputs"]["hostd:xeyes"]')" = HEADLESS-1 ] || fail "xeyes is not on the TV (HEADLESS-1)"
 as_screen 'hostctl close xeyes' >/dev/null
+
+step "the connection: a cable with no internet behind it is told apart from one with"
+net() { as_screen 'python3 /src/tests/session-net.py'; }
+wait_for 'test "$(net)" = "cable False"' || fail "no internet, but hostd says: $(net)"
+run "cat /tmp/hosts > /etc/hosts"
+wait_for 'test "$(net)" = "cable True"' || fail "the internet is back, but hostd says: $(net)"
 
 step "the shell ran without an error"
 errors=$(as_screen 'journalctl --user -u hostd-shell --no-pager -o cat' | grep -iE "traceback|error|qml: .*warning" || true)

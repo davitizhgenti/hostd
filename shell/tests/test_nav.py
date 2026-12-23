@@ -53,7 +53,7 @@ def to_row(n, d, title):
 class Moving(unittest.TestCase):
     def test_the_cursor_starts_on_the_first_item_and_skips_headers(self):
         n, d = make()
-        go(n, d, inp.RIGHT)  # Settings
+        go(n, d, inp.RIGHT, inp.RIGHT)  # past Services, to Settings
         self.assertEqual(n.category, "settings")
         for key, rows in n.rows.items():
             i = n.currents[key]
@@ -83,9 +83,9 @@ class Moving(unittest.TestCase):
 class Overlays(unittest.TestCase):
     def test_a_question_is_answered_with_the_direction_and_sent_only_on_yes(self):
         n, d = make()
-        go(n, d, inp.RIGHT)
+        go(n, d, inp.RIGHT, inp.RIGHT)
         row = next((r for r in n.page_rows() if r.confirm), None)
-        self.assertIsNotNone(row, "the Users page has a row that asks")
+        self.assertIsNotNone(row, "the Settings page has a row that asks")
         to_row(n, d, row.title)
         sent = len(d.api.sent)
         go(n, d, inp.ACTIVATE)
@@ -99,7 +99,7 @@ class Overlays(unittest.TestCase):
 
     def test_back_closes_an_overlay_before_anything_else(self):
         n, d = make()
-        go(n, d, inp.RIGHT)
+        go(n, d, inp.RIGHT, inp.RIGHT)
         row = next(r for r in n.page_rows() if r.confirm)
         to_row(n, d, row.title)
         go(n, d, inp.ACTIVATE, inp.BACK)
@@ -108,7 +108,7 @@ class Overlays(unittest.TestCase):
 
     def test_a_click_on_a_header_does_nothing(self):
         n, d = make()
-        go(n, d, inp.RIGHT)  # Settings: its first row is a header
+        go(n, d, inp.RIGHT, inp.RIGHT)  # Settings: its first row is a header
         self.assertEqual(n.rows["settings"][0].kind, views.HEADER)
         before = n.currents["settings"]
         self.assertEqual(n.click_item(0), [])

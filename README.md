@@ -30,6 +30,24 @@ Arrows move, Enter opens, Esc goes back, **Tab** shows an app's options (so do t
 Menu key and a right click), Del closes a running app, Super opens or puts away the
 menu. Typing on Apps filters it. The bottom right always names the keys that apply.
 
+The tabs are Apps, **Services** (what runs in the background), Settings and Status;
+`~/.config/hostd/menu.toml` makes a folder of apps, such as Games, a tab of its own.
+
+## The connection
+
+By the clock the menu shows **Cable** or **Wi-Fi**, or in red **No internet** (connected,
+but nothing answers) or **Not connected**. When the internet goes or comes back a notice
+says so over whatever is on the screen. Status has the address and the Wi-Fi signal. To
+know, hostd asks `network-test.debian.org` once a minute, the page NetworkManager asks.
+
+A Debian installed over Wi-Fi does not use a cable plugged in later. Name its port once
+(`ip -br link` lists it, here `eno1`); the cable is then preferred, and Wi-Fi is the spare:
+
+```sh
+printf 'allow-hotplug eno1\niface eno1 inet dhcp\n' | sudo tee /etc/network/interfaces.d/eno1
+sudo ifup eno1
+```
+
 ## Screens
 
 With a TV plugged in, the menu and every app are on the TV, and a laptop's own

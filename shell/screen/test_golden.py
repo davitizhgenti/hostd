@@ -33,11 +33,12 @@ STATES = [
     ("02c-folder-open", "Menu", ["down", "down", "activate", "activate"], "Inside Games / Dolphin: a subfolder and an app"),
     ("03-options", "Menu", ["actions"], "An item's options, at the right edge"),
     ("04-filter", "Menu", KEYS_DOL, "Typing filters Apps"),
-    ("06-question", "Menu", ["right"] + ["down"] * 4 + ["activate"], "Turning the screen off asks first; No is chosen"),
-    ("07-settings", "Menu", ["right"], "Settings"),
-    ("08-volume", "Menu", ["right", "activate"], "The volume's level"),
-    ("09-background", "Menu", ["right"] + ["down"] * 5 + ["activate"], "Background choices"),
-    ("10-status", "Menu", ["right"] * 2, "Status"),
+    ("06-question", "Menu", ["right"] * 2 + ["down"] * 4 + ["activate"], "Turning the screen off asks first; No is chosen"),
+    ("07-settings", "Menu", ["right"] * 2, "Settings"),
+    ("08-volume", "Menu", ["right", "right", "activate"], "The volume's level"),
+    ("09-background", "Menu", ["right"] * 2 + ["down"] * 5 + ["activate"], "Background choices"),
+    ("10-status", "Menu", ["right"] * 3, "Status: the connection, hostd, the video memory"),
+    ("10b-no-internet", "Menu+offline", ["right"] * 3, "Status without internet: the sign by the clock says so too"),
     ("11-notices", "NoticeLayer", "notices", "Notices, critical first"),
     ("12-osd", "OsdLayer", "osd", "The OSD"),
     ("13-gallery", "Gallery", [], "The component sheet"),
@@ -64,6 +65,9 @@ def opened(size, surface):
             if a["spec"]["id"] == "homeassistant":
                 a["spec"]["status"] = {"url": "http://127.0.0.1:8481/status"}
         reads["/v1/catalog/homeassistant/status"] = fixtures.STATUS if extra == "page" else fixtures.REMOTE
+    if extra == "offline":
+        reads = copy.deepcopy(fixtures.READS)
+        reads["/v1/network"].update(link="wifi", signal=81, internet=False)
     return Screen(size, surface, reads=reads, tabs=extra in ("tabs", "page", "picture"))
 
 

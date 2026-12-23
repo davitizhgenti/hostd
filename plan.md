@@ -56,6 +56,7 @@ Who does what:
 | Scenes | Executable scripts in `~/.config/hostd/scenes/` that call hostctl | none |
 | Rules | systemd units triggered by udev, `.path` or `.timer` | none |
 | Display, audio | `swaymsg`, `wpctl`, called directly; a workspace per app from sway's window events (docs/decisions/0014) | small |
+| Connection | the kernel's route (`ip`, `/sys/class/net`) and Debian's connectivity page, the one NetworkManager asks; shown by the clock and in Status | small |
 | GPU rule | NVML compute-process check before starting an `X-Hostd-Gpu=game` app | small |
 | Root setup | One `hostd` .deb: packages, NVIDIA driver 580 + container toolkit, Caddy, sysctl, udev, linger | none (packaging) |
 | Updates | a short script installs the newest GitHub release's .deb, health-checks, and goes back | short script |
@@ -70,6 +71,7 @@ At most 3k lines of Rust, plus the shell (at most 6k).
 | `launch` | that list → systemd (transient units over D-Bus with zbus for window apps; `systemctl --user` for Quadlet units) |
 | `state` | systemd unit signals → one event stream on the unix-socket API |
 | `gpu` | NVML → refusing a game launch while a compute job runs |
+| `net` | the kernel's route and a page that answers everyone → the menu's connection sign |
 | `secrets` | `X-Hostd-Secret` → Podman secrets, and their values → the menu |
 | `hostctl` | the terminal → the unix-socket API |
 

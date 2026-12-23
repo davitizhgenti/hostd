@@ -19,6 +19,7 @@ REFRESH_ON = {
     sources.AUDIO: ("audio.", "hostd."),
     sources.DISPLAY: ("display.output", "display.mode", "display.power", "hostd."),
     sources.VERSION: ("hostd.",),
+    sources.NETWORK: ("network.", "hostd."),
 }
 
 

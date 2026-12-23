@@ -29,6 +29,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     tokio::spawn(host::follow(host.clone(), poke));
     tokio::spawn(hostd::windows::follow(host.clone()));
+    tokio::spawn(hostd::net::follow(host.clone()));
     eprintln!("hostd {} on {}", env!("CARGO_PKG_VERSION"), socket.display());
     let app = hostd::api::router(host);
     let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;

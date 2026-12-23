@@ -28,6 +28,7 @@ pub fn router<U: Units>(host: Arc<Host<U>>) -> Router {
         .route("/v1/windows/back", post(back))
         .route("/v1/audio", get(|| async { Json(crate::sys::audio().await) }))
         .route("/v1/display", get(|| async { Json(crate::sys::display().await) }))
+        .route("/v1/network", get(network::<U>))
         .route("/v1/actions", get(|| async { Json(json!([])) }).post(action::<U>))
         .route("/v1/events", get(events::<U>))
         .fallback(|| async { err(StatusCode::NOT_FOUND, "not_found", "no such endpoint") })
@@ -66,6 +67,10 @@ async fn problems<U: Units>(State(h): State<Arc<Host<U>>>) -> Json<Value> {
 
 async fn instances<U: Units>(State(h): State<Arc<Host<U>>>) -> Json<Value> {
     Json(h.instances_json().await)
+}
+
+async fn network<U: Units>(State(h): State<Arc<Host<U>>>) -> Json<crate::net::Network> {
+    Json(h.network().await)
 }
 
 async fn status<U: Units>(State(h): State<Arc<Host<U>>>, Path(id): Path<String>) -> Response {

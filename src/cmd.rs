@@ -28,8 +28,8 @@ pub async fn run(program: &str, args: &[&str], stdin: Option<&[u8]>) -> Result<S
     }
 }
 
-/// `GET url` for a local `http://host:port/path` (a service's status page):
-/// the body of a 2xx answer.
+/// `GET url` for `http://host:port/path` (a service's status page, the
+/// connectivity page): the body of a 2xx answer, of at most 1 MiB.
 pub async fn http_get(url: &str) -> Result<String, String> {
     use tokio::io::AsyncReadExt;
     let rest = url.strip_prefix("http://").ok_or(format!("{url}: only http:// URLs"))?;
@@ -39,7 +39,7 @@ pub async fn http_get(url: &str) -> Result<String, String> {
         s.write_all(format!("GET {path} HTTP/1.0\r\nHost: {host}\r\nAccept: application/json\r\n\r\n").as_bytes())
             .await?;
         let mut raw = Vec::new();
-        s.read_to_end(&mut raw).await?;
+        s.take(1 << 20).read_to_end(&mut raw).await?;
         Ok::<_, std::io::Error>(raw)
     };
     let raw = tokio::time::timeout(std::time::Duration::from_secs(5), io)

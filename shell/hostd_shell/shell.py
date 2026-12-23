@@ -50,6 +50,8 @@ class Shell(QObject):
         self._backdrop.folderChanged.connect(self._menu.look_changed)
         self._menu.loader.watch(sources.INSTANCES, self._strip.set_instances)
         self._menu.loader.watch(sources.APPS, self._strip.set_apps)
+        self._menu.loader.watch(sources.NETWORK, self._network, absent={})
+        self._network_notice = 0
         self._notices.closed.connect(self.noticeClosed)
 
     # --- reaching hostd when it can be had at once ---
@@ -81,7 +83,7 @@ class Shell(QObject):
         self._clock.start()
         self._backdrop.start({self._dir(self._menu.menu_path)})
         self._menu.start()
-        self._menu.loader.refresh_watched({sources.INSTANCES, sources.APPS})
+        self._menu.loader.refresh_watched({sources.INSTANCES, sources.APPS, sources.NETWORK})
 
     @staticmethod
     def _dir(path):
@@ -98,6 +100,11 @@ class Shell(QObject):
         if kind == "audio.changed":  # hostd says only that; how loud it is now is asked for
             self.ask("/v1/audio", self._volume)
         self._menu.on_event(kind)
+
+    def _network(self, network):
+        said = self._strip.set_network(network)
+        if said:  # over whatever is on the screen; the news replaces the last
+            self._network_notice = self.notify("hostd", *said, self._network_notice, notices.NORMAL, -1)
 
     def _volume(self, answer):
         if answer.ok and isinstance(answer.payload, dict) and answer.payload.get("available"):

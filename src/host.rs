@@ -4,6 +4,7 @@
 
 use crate::catalog::{self, App, Catalog, Dirs, Gpu, Surface};
 use crate::gpu::Job;
+use crate::net::Network;
 use crate::units::{UnitState, Units};
 use futures_util::future::BoxFuture;
 use serde_json::{Value, json};
@@ -54,6 +55,7 @@ pub struct Host<U: Units> {
     /// The windows on screen, by app ID or class, lower case (`windows::follow`).
     windows: RwLock<BTreeSet<String>>,
     secrets: RwLock<BTreeMap<String, String>>,
+    network: RwLock<Network>,
     events: broadcast::Sender<String>,
 }
 
@@ -68,6 +70,7 @@ impl<U: Units> Host<U> {
             states: RwLock::default(),
             windows: RwLock::default(),
             secrets: RwLock::default(),
+            network: RwLock::default(),
             events: broadcast::channel(64).0,
         }
     }
@@ -136,6 +139,20 @@ impl<U: Units> Host<U> {
             *now = windows;
             drop(now);
             self.emit("instance.changed");
+        }
+    }
+
+    /// The connection, as last seen (`net::follow`).
+    pub async fn network(&self) -> Network {
+        self.network.read().await.clone()
+    }
+
+    /// The connection was looked at: an event if it is another, or the internet came or went.
+    pub async fn set_network(&self, now: Network) {
+        let changed = !now.same(&*self.network.read().await);
+        *self.network.write().await = now;
+        if changed {
+            self.emit("network.changed");
         }
     }
 

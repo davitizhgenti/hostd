@@ -142,6 +142,15 @@ class Tabs(unittest.TestCase):
         self.assertEqual([c.key for c in cats][:3], ["apps", "tab:Games", "tab:Services"])
         self.assertEqual((cats[1].kind, cats[1].root, cats[1].icon, cats[1].view), ("apps", ("Games",), "gamepad-2", "tiles"))
         self.assertEqual((cats[2].view, cats[0].view), ("list", "list"))
+
+    def test_services_is_a_tab_with_or_without_the_file(self):
+        self.assertEqual([c.name for c in views.categories()], ["Apps", "Services", "Settings", "Status"])
+        cats = views.categories([menufile.Tab("Games", "gamepad-2")])
+        self.assertEqual([c.name for c in cats], ["Apps", "Games", "Services", "Settings", "Status"])
+        self.assertEqual((cats[2].key, cats[2].kind, cats[2].root), ("tab:Services", "apps", ("Services",)))
+        # The file may place it, and give it another icon.
+        cats = views.categories([menufile.Tab("Services", "activity"), menufile.Tab("Games")])
+        self.assertEqual([(c.name, c.icon) for c in cats][1:3], [("Services", "activity"), ("Games", "folder")])
         for c in views.categories():
             self.assertTrue(os.path.exists(os.path.join(ROOT, "icons", c.icon + ".svg")), c.icon)
 
@@ -228,14 +237,14 @@ class Services(unittest.TestCase):
         rows, _ = views.apps_page(SERVICE_INSTANCES, SERVICE_APPS, path)
         return views.visible(rows, "")
 
-    def test_background_apps_are_in_services(self):
+    def test_background_apps_are_in_services_not_in_apps(self):
         self.assertEqual([(r.kind, r.title) for r in self.rows()],
-                         [("item", "Steam"), ("folder", "Services"), ("folder", "Tools"), ("item", "Chromium")])
+                         [("item", "Steam"), ("folder", "Tools"), ("item", "Chromium")])
         self.assertEqual([r.title for r in self.rows(("Services",))], ["Jellyfin", "Home Assistant", "Proxy"])
         self.assertEqual([r.title for r in self.rows(("Tools",))], ["Syncthing"])
 
     def test_the_summary_counts_services_apart(self):
-        self.assertEqual(views.apps_page(SERVICE_INSTANCES, SERVICE_APPS)[1], "1 running   2 apps   4 services")
+        self.assertEqual(views.apps_page(SERVICE_INSTANCES, SERVICE_APPS)[1], "1 running   2 apps   1 service")
         self.assertEqual(views.apps_page(SERVICE_INSTANCES, SERVICE_APPS, ("Services",), ("Services",), ["Services"])[1],
                          "3 services")
 
@@ -331,6 +340,17 @@ class StatusPage(unittest.TestCase):
     def test_empty(self):
         self.assertEqual([r.title for r in views.status_page({}, {})], ["hostd", "Version"])
 
+    def test_the_connection(self):
+        def rows(**network):
+            return [(r.title, r.value or r.badge, r.tone) for r in views.network_rows(network)][1:]
+        self.assertEqual(rows(link="cable", address="192.168.1.29", signal=None, internet=True),
+                         [("Internet", "connected", "positive"), ("Cable", "in use", ""), ("Address", "192.168.1.29", "")])
+        self.assertEqual(rows(link="wifi", address="192.168.1.29", signal=81, internet=False),
+                         [("Internet", "no answer", "danger"), ("Wi-Fi", "signal 81%", ""), ("Address", "192.168.1.29", "")])
+        self.assertEqual(rows(link="none", internet=False),
+                         [("Internet", "no answer", "danger"), ("No cable and no Wi-Fi", "", "")])
+        self.assertEqual(rows(link="wifi", internet=None)[0], ("Internet", "checking", ""))
+
 
 class ServiceSecrets(unittest.TestCase):
     def test_a_services_secrets_are_in_its_options(self):
@@ -382,7 +402,8 @@ class MenuFile(unittest.TestCase):
 class Categories(unittest.TestCase):
     def test_every_page_has_icons(self):
         rows, _ = views.apps_page(INSTANCES, APPS)
-        rows += views.status_page({}, DISPLAY) + views.settings_page(AUDIO, DISPLAY)
+        rows += views.status_page({}, DISPLAY, {"link": "wifi"}) + views.network_rows({"link": "none"})
+        rows += views.settings_page(AUDIO, DISPLAY)
         for r in rows:
             if r.kind != views.HEADER:
                 self.assertTrue(r.icon, r.title)

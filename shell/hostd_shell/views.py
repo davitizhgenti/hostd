@@ -11,7 +11,7 @@ from hostd_shell import background
 
 MENU_ID = "hostd-menu"  # the menu's own app: never listed
 
-SERVICES = "Services"  # the folder of background apps that name none
+SERVICES = "Services"  # the folder of background apps that name none: always a tab
 
 
 @dataclass(frozen=True)
@@ -28,15 +28,18 @@ class Category:
 
 
 APPS_CATEGORY = Category("apps", "Apps", "layout-grid", "apps")
+SERVICES_CATEGORY = Category("tab:" + SERVICES, SERVICES, "server", "apps", (SERVICES,))
 FIXED = (Category("settings", "Settings", "sliders-horizontal", "settings"),
          Category("status", "Status", "activity", "status"))
 
 
 def categories(tabs=()):
     """The categories, left to right: Apps, the marked folders' tabs
-    (menu.Tab, in the menu file's order), Users, Settings and Status."""
-    return [APPS_CATEGORY, *(Category("tab:" + t.folder, t.folder, t.icon, "apps", (t.folder,), t.view)
-                             for t in tabs), *FIXED]
+    (menu.Tab, in the menu file's order), Services (unless the menu file
+    placed it), Settings and Status."""
+    marked = [Category("tab:" + t.folder, t.folder, t.icon, "apps", (t.folder,), t.view) for t in tabs]
+    own = [] if any(c.name == SERVICES for c in marked) else [SERVICES_CATEGORY]
+    return [APPS_CATEGORY, *marked, *own, *FIXED]
 
 
 @dataclass(frozen=True)
@@ -144,14 +147,14 @@ def apps_page(instances, apps, path=(), root=(), tabs=(), flat=False):
     A running app is its own row, marked: there is no separate list of
     them. Apps under another (Steam's games) are in its options, unless
     they run. Every other app is a hidden row, shown when filtering. Apps
-    leaves out the folders that are tabs (tabs: their names).
+    leaves out Services and the folders that are tabs (tabs: their names).
 
     flat (a tiles tab): every app anywhere in the tab, no folders, in
     groups by launcher (tiles_rows).
 
     instances: /v1/instances?all=true (an ended one tells a failed service)."""
     path = tuple(path) if tuple(path)[:len(root)] == tuple(root) else tuple(root)
-    root, tabs = tuple(root), set(tabs)
+    root, tabs = tuple(root), {SERVICES, *tabs}
     listed = [a for a in apps if a.get("id") != MENU_ID and a.get("surface") in ("window", "background")]
     by_id = {a["id"]: a for a in listed}
     live, ended = {}, {}
@@ -461,8 +464,27 @@ def gib(n):
     return f"{n / (1 << 30):.1f} GB"
 
 
-def status_page(version, display):
-    rows = [Row("hostd", HEADER)]
+LINKS = {"cable": ("Cable", "ethernet-port"), "wifi": ("Wi-Fi", "wifi")}  # a connection's name and icon
+
+
+def network_rows(network):
+    """The connection (/v1/network), or nothing when hostd cannot say."""
+    if not network:
+        return []
+    online = network.get("internet")
+    says = {True: "connected", False: "no answer"}.get(online, "checking")
+    rows = [Row("Connection", HEADER),
+            Row("Internet", FACT, badge=says, tone={True: "positive", False: "danger"}.get(online, ""), icon="globe")]
+    if network.get("link") not in LINKS:
+        return [*rows, Row("No cable and no Wi-Fi", icon="unplug")]
+    name, icon = LINKS[network["link"]]
+    signal = network.get("signal")
+    rows.append(Row(name, FACT, value=f"signal {signal}%" if signal is not None else "in use", icon=icon))
+    return [*rows, Row("Address", FACT, value=network.get("address") or "none", icon="info")]
+
+
+def status_page(version, display, network=None):
+    rows = [*network_rows(network), Row("hostd", HEADER)]
     v = version or {}
     rows.append(Row("Version", value=v.get("version", "unknown"), icon="info"))
     gpu = (display or {}).get("gpu_memory") or {}

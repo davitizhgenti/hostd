@@ -76,12 +76,14 @@ DISPLAY = {"outputs": [{"name": "HDMI-A-1", "make": "Seiko Epson", "model": "EPS
                                   {"width": 1280, "height": 800, "refresh": 59.81}]}],
            "gpu_memory": {"total": 4 << 30, "used": 1 << 30}}
 VERSION = {"version": "v0.2.0"}
+NETWORK = {"link": "cable", "device": "eno1", "address": "192.168.1.29", "signal": None, "internet": True}
 READS = {
     "/v1/instances": INSTANCES,
     "/v1/apps": [{"spec": a} for a in APPS],
     "/v1/audio": AUDIO,
     "/v1/display": DISPLAY,
     "/v1/version": VERSION,
+    "/v1/network": NETWORK,
 }
 
 

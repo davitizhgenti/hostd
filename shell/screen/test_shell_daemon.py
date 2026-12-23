@@ -59,6 +59,7 @@ class ShellOnDaemon(unittest.TestCase):
 
     def test_choosing_sends_the_call_and_lists_again_behind_it(self):
         self.open()
+        self.shell.menu.handle(inp.RIGHT)
         self.shell.menu.handle(inp.RIGHT)  # Settings
         for _ in range(12):
             row = self.shell.menu.current_row()

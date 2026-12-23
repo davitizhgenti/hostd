@@ -160,7 +160,7 @@ class Moving(unittest.TestCase):
 
     def test_running_apps_folders_then_apps_once_each(self):
         s = shell()
-        self.assertEqual(titles(s)[:5], ["Steam", "Chromium", "Games", "Services", "Kodi"])
+        self.assertEqual(titles(s)[:5], ["Steam", "Chromium", "Games", "Kodi", "Jellyfin"])
         self.assertEqual(titles(s).count("Steam"), 1)
         self.assertEqual([r.mark for r in s.menu.page().rows[:3]], ["positive", "warning", ""])
 
@@ -179,7 +179,7 @@ class Moving(unittest.TestCase):
 
     def test_left_and_right_change_category_and_wrap(self):
         s = shell()
-        for want in (SETTINGS, STATUS, APPS):
+        for want in ("tab:Services", SETTINGS, STATUS, APPS):
             s.menu.handle("right")
             self.assertEqual(s.menu.state()["category"], want)
         s.menu.handle("left")
@@ -225,9 +225,7 @@ class TheMenuStepsAside(unittest.TestCase):
 
     def test_starting_a_service_or_changing_a_setting_keeps_it(self):
         s = self.shown()
-        while s.menu.current_row().title != "Services":
-            s.menu.handle("down")
-        s.menu.handle("activate")
+        s.menu.handle("right")  # Services
         s.menu.handle("down")
         s.menu.handle("down")  # Pi-hole, failed
         s.menu.handle("activate")
@@ -235,7 +233,6 @@ class TheMenuStepsAside(unittest.TestCase):
         self.assertEqual(s.api.sent[-1][1], "/v1/apps/pihole/open")
         self.assertTrue(s.menu.visible)
         s.menu.handle("close")  # the panel
-        s.menu.handle("back")  # out of the folder
         s.menu.handle("right")  # Settings
         s.menu.handle("activate")  # the volume
         s.menu.handle("up")
@@ -381,6 +378,7 @@ class Choosing(unittest.TestCase):
 
     def test_question_defaults_to_no(self):
         s = shell()
+        s.menu.handle("right")
         s.menu.handle("right")  # Settings
         while s.menu.current_row().title != "Turn the screen off":
             s.menu.handle("down")
@@ -396,6 +394,7 @@ class Choosing(unittest.TestCase):
 
     def test_volume_panel_changes_with_up_and_down(self):
         s = shell()
+        s.menu.handle("right")
         s.menu.handle("right")  # Settings
         self.assertEqual(s.menu.current_row().title, "Volume")
         s.menu.handle("activate")
@@ -442,6 +441,7 @@ class Filtering(unittest.TestCase):
     def test_typing_elsewhere_is_ignored(self):
         s = shell()
         s.menu.handle("right")
+        s.menu.handle("right")
         self.assertFalse(s.menu.key("Key_A", "a", False))
         self.assertEqual(s.menu.state()["filter"], "")
 
@@ -457,11 +457,8 @@ class Hints(unittest.TestCase):
         s.menu.handle("activate")
         self.assertEqual(what(), ["open", "back"])  # a folder open: back goes up
         s.menu.handle("home")
-        s.menu.handle("down")
-        s.menu.handle("down")
-        s.menu.handle("down")
-        s.menu.handle("activate")  # Services
-        self.assertEqual(what(), ["options", "back"])  # a service acts through its options
+        s.menu.handle("right")  # Services
+        self.assertEqual(what(), ["options"])  # a service acts through its options
         s.menu.handle("right")
         s.menu.handle("down")
         self.assertEqual(what(), ["choose"])  # Settings: Volume
@@ -536,9 +533,8 @@ class Services(unittest.TestCase):
     options, never on one press."""
 
     def open_services(self, s):
-        while s.menu.current_row().title != "Services":
-            s.menu.handle("down")
-        s.menu.handle("activate")
+        s.menu.handle("right")
+        self.assertEqual(s.menu.state()["category"], "tab:Services")
 
     def test_states_and_options(self):
         s = shell()
@@ -663,15 +659,14 @@ class Tabs(unittest.TestCase):
         os.utime(s.menu.menu_path, ns=(1, 1))  # a change the clock cannot miss
         s.menu.reload_menu()
         self.assertEqual(changed, [1])
-        self.assertEqual([c["name"] for c in s.menu.categories], ["Apps", "Games", "Settings", "Status"])
-        self.assertEqual(s.menu.state()["category"], APPS)  # its tab went: back to Apps
+        self.assertEqual([c["name"] for c in s.menu.categories], ["Apps", "Games", "Services", "Settings", "Status"])
+        self.assertEqual(s.menu.state()["category"], "tab:Services")  # it is a tab without the file too
         self.assertEqual(s.menu.categories[1]["icon"], "folder")
-        self.assertIn("Services", titles(s))
         with open(s.menu.menu_path, "w") as f:
             f.write("[[tab]]\nfolder = 3\n")
         os.utime(s.menu.menu_path, ns=(2, 2))
         s.menu.reload_menu()
-        self.assertEqual(len(s.menu.categories), 3)
+        self.assertEqual(len(s.menu.categories), 4)
         self.assertIn("menu.toml", s.menu.message)
 
 
@@ -777,7 +772,7 @@ class Mouse(unittest.TestCase):
     def test_the_other_buttons(self):
         s = self.s
         s.menu.mouseButton("forward")
-        self.assertEqual(s.menu.state()["category"], SETTINGS)
+        self.assertEqual(s.menu.state()["category"], "tab:Services")
         s.menu.mouseButton("middle")
         self.assertEqual(s.menu.state()["category"], APPS)
 
@@ -786,7 +781,7 @@ class Mouse(unittest.TestCase):
         s.menu.wheel(0, -120)
         self.assertEqual(s.menu.current_row().title, "Chromium")
         s.menu.wheel(-120, 0)
-        self.assertEqual(s.menu.state()["category"], SETTINGS)
+        self.assertEqual(s.menu.state()["category"], "tab:Services")
 
 
 class MenuWindow(unittest.TestCase):
@@ -850,7 +845,7 @@ class Models(unittest.TestCase):
         s.menu.refresh(APPS)
         self.assertEqual(resets, [1])
         self.assertEqual(s.menu.current_row().title, "Steam")  # the same app, no longer first
-        self.assertEqual(titles(s)[:2], ["Games", "Services"])
+        self.assertEqual(titles(s)[:2], ["Games", "Steam"])
 
     def test_roles(self):
         s = shell()
@@ -861,6 +856,26 @@ class Models(unittest.TestCase):
         self.assertEqual(model.data(steam, names["appIcon"]), fixtures.APP_ICON)
         self.assertEqual(model.data(steam, names["mark"]), "positive")
         self.assertEqual(model.data(model.index(2), names["kind"]), views.FOLDER)
+
+
+def said(s):
+    return [n.summary for n in s.notices.queue.shown()]
+
+
+class Connection(unittest.TestCase):
+    def test_a_lost_connection_is_said_once_and_its_return_replaces_it(self):
+        s = shell()
+        s.menu.loader.refresh_watched({"/v1/network"})
+        self.assertEqual((s.strip.connection["text"], said(s)), ("Cable", []))
+        s.api.reads["/v1/network"].update(internet=False)
+        s.on_event({"type": "network.changed"})
+        self.assertEqual((s.strip.connection["text"], s.strip.connection["off"]), ("No internet", True))
+        s.on_event({"type": "network.changed"})  # nothing new
+        self.assertEqual(said(s), ["No internet"])
+        s.api.reads["/v1/network"].update(link="wifi", internet=True)
+        s.on_event({"type": "network.changed"})
+        self.assertEqual(s.strip.connection, {"icon": "wifi", "text": "Wi-Fi", "off": False})
+        self.assertEqual(said(s), ["Internet is back"])
 
 
 if __name__ == "__main__":
