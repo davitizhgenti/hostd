@@ -41,11 +41,15 @@ says so over whatever is on the screen. Status has the address and the Wi-Fi sig
 know, hostd asks `network-test.debian.org` once a minute, the page NetworkManager asks.
 
 A Debian installed over Wi-Fi does not use a cable plugged in later. Name its port once
-(`ip -br link` lists it, here `eno1`); the cable is then preferred, and Wi-Fi is the spare:
+(`ip -br link` lists it, here `eno1`), and give it an address that stays, for the remote;
+the cable is then preferred, and Wi-Fi is the spare. Reserve that address in the router too.
 
 ```sh
 printf 'allow-hotplug eno1\niface eno1 inet dhcp\n' | sudo tee /etc/network/interfaces.d/eno1
-sudo ifup eno1
+printf '\ninterface eno1\nstatic ip_address=192.168.1.29/24\nstatic routers=192.168.1.1\nstatic domain_name_servers=192.168.1.1\n' | sudo tee -a /etc/dhcpcd.conf
+# Each port answers for its own address only: else Wi-Fi and the cable take each other's for a stranger's.
+printf 'net.ipv4.conf.all.arp_ignore=1\nnet.ipv4.conf.all.arp_announce=2\n' | sudo tee /etc/sysctl.d/60-arp.conf
+sudo reboot
 ```
 
 ## Screens

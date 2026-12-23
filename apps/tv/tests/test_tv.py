@@ -19,11 +19,13 @@ RUN = pathlib.Path(tempfile.mkdtemp())
 SIZE = os.environ.get("SIZE", "1360x768")
 ENV = {**os.environ, "XDG_RUNTIME_DIR": str(RUN), "WAYLAND_DISPLAY": "wayland-1", "WLR_BACKENDS": "headless", "HOME": str(RUN),
        "WLR_RENDERER": "pixman", "WLR_LIBINPUT_NO_DEVICES": "1", "PYTHONDONTWRITEBYTECODE": "1"}
-# A page as an operator's: its player in a frame of its own, beside a header that lies over things.
+# A page as an operator's: its player in a frame of its own, with an advertisement over the picture,
+# beside a header that lies over things.
 PAGE = """<body style="margin:0;background:#ddd">
 <header style="position:fixed;z-index:999;width:100%;background:#ff0">Header</header>
 <main style="transform:translateX(9px);padding:99px"><iframe src=player.html width=400 height=300></iframe></main>"""
-PLAYER = """<body><div style="width:300px"><div><video src=green.mp4 loop width=200></video></div><video></video></div>
+PLAYER = """<body><div style="width:300px"><div><video src=green.mp4 loop width=200></video></div><video></video>
+<div style="position:fixed;inset:0;z-index:9;background:#f0f"><iframe srcdoc="An advertisement"></iframe></div></div>
 <script>addEventListener('keydown', () => document.body.replaceChildren('the page took a key'))</script>"""
 
 

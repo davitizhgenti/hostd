@@ -26,7 +26,7 @@ shell:
 shell-test:
 	cd shell && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -q
 	cd apps/remote && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q tests.test_core
-	cd apps/tv && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q tests.test_core
+	cd apps/tv && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q tests.test_core tests.test_web
 
 budget:
 	python3 scripts/budget.py

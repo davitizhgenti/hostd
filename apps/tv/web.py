@@ -1,8 +1,8 @@
 """Connects: a channel that is a page (Silk Go's) → Chromium, and the remote's
 keys pressed there → the TV. Chromium runs from the start on a workspace of its
 own, which sway brings to the front once the programme plays: how a page builds
-up is never shown. Its player fills the screen; uBlock Origin Lite and ADS keep
-advertisements out."""
+up is never shown. Its player fills the screen, of which only the video is seen; uBlock
+Origin Lite and ADS keep advertisements out."""
 
 import asyncio
 import contextlib
@@ -20,7 +20,7 @@ CHROMIUM = ["chromium", "--ozone-platform=wayland", "--no-first-run", "--passwor
             "--autoplay-policy=no-user-gesture-required", "--hide-crash-restore-bubble", "--load-extension=/ublock",
             "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding",
             "--disable-background-timer-throttling", f"--remote-debugging-port={PORT}"]
-ADS = ["*://va.myvideo.ge/video/pre/*"]  # Silk Go's own, before the programme: in none of uBlock's lists
+ADS = ["*://va.myvideo.ge/video/pre/*", "*://open5.myvideo.ge/*"]  # Silk Go's own server: in none of uBlock's lists
 EMPTY = (pathlib.Path(__file__).resolve().parent / "empty.html").as_uri()
 WINDOW, PLACE = '[app_id="^chrome-_.*_empty.html"]', "hostd:tv page"  # what sway knows its window by; its workspace
 STUCK = 12  # seconds: a page that does not play by then is loaded again
@@ -35,7 +35,8 @@ KEYS = """(() => { const ours = new Set(%s);
         max-width: none !important; max-height: none !important; margin: 0 !important; padding: 0 !important;
         border: 0 !important; background: #000 !important; overflow: hidden !important }
       .tv-fill video { width: 100vw !important; height: 100vh !important; max-width: none !important; object-fit: contain }
-      .tv-fill :has(video) { opacity: 1 !important }`;
+      .tv-fill :has(video) { opacity: 1 !important }
+      .tv-fill :not(video, :has(video)) { display: none !important }`;
     document.head.append(s); });
   window.tvFill = (box) => { if (box.matches('.tv-fill:popover-open')) return;
     document.querySelectorAll('.tv-fill').forEach((x) => { x.classList.remove('tv-fill'); x.removeAttribute('popover'); });
@@ -87,6 +88,7 @@ class Web:
         self.profile, self.key, self.started = profile, key, started
         self.url, self.process, self.task, self.socket = "", None, None, None
         self.asked = self.seen = 0.0
+        self.script, self.ready = 0, False  # KEYS: a page opened before Chromium has it shows itself, notices and all
         self.frames, self.count, self.said, self.sending = {}, 0, "", set()
 
     async def start(self):
@@ -100,7 +102,8 @@ class Web:
     def open(self, url):
         """A page, or none."""
         self.url, self.asked, self.seen, self.said = url, time.monotonic(), 0.0, ""
-        self.send("Page.navigate", url=url or EMPTY)
+        if self.ready:
+            self.send("Page.navigate", url=url or EMPTY)
 
     def stuck(self):
         """It does not play, or no longer."""
@@ -130,6 +133,16 @@ class Web:
             self.said = words
             self.send("Runtime.evaluate", expression=SAY % json.dumps(words))
 
+    def set_up(self):
+        self.frames = {}
+        names = [k for k in core.VERBS if not k.isupper()]
+        self.send("Page.enable")
+        self.send("Runtime.addBinding", name="tvKey")
+        self.send("Runtime.enable")
+        self.send("Network.enable")
+        self.send("Network.setBlockedURLs", urls=ADS)
+        self.script = self.send("Page.addScriptToEvaluateOnNewDocument", source=KEYS % json.dumps(names))
+
     async def drive(self):
         import aiohttp
         async with aiohttp.ClientSession() as session:
@@ -140,16 +153,7 @@ class Web:
                     async with session.get(f"http://127.0.0.1:{PORT}/json") as answer:
                         page = next((t for t in await answer.json() if t["type"] == "page"), None)
             async with session.ws_connect(page["webSocketDebuggerUrl"], max_msg_size=0) as self.socket:
-                self.frames = {}
-                names = [k for k in core.VERBS if not k.isupper()]
-                self.send("Page.enable")
-                self.send("Runtime.addBinding", name="tvKey")
-                self.send("Page.addScriptToEvaluateOnNewDocument", source=KEYS % json.dumps(names))
-                self.send("Runtime.enable")
-                self.send("Network.enable")
-                self.send("Network.setBlockedURLs", urls=ADS)
-                if self.url:
-                    self.open(self.url)
+                self.set_up()
                 look = asyncio.create_task(self.look())
                 try:
                     async for m in self.socket:
@@ -159,7 +163,11 @@ class Web:
 
     def heard(self, e):
         q = e.get("params", {})
-        if e.get("method") == "Runtime.bindingCalled":
+        if e.get("id") == self.script and not self.ready:
+            self.ready = True
+            if self.url:
+                self.open(self.url)
+        elif e.get("method") == "Runtime.bindingCalled":
             self.key(q["payload"])
         elif e.get("method") == "Runtime.executionContextCreated":
             self.frames[q["context"]["id"]] = q["context"]["origin"]

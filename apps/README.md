@@ -60,7 +60,7 @@ Channels 1 to 10 are Georgian, from 20 on international. Each is the station's o
 free stream, except Rustavi 2 and TV Pirveli: these play in Silk Go's own page,
 which takes 3 to 5 seconds and comes to the screen once it plays. Its cookie
 notice stays unanswered behind the picture. uBlock Origin Lite and a rule of the
-app's own block advertisements there, not those within a broadcast. Mtavari closed in May 2025.
+app's own block advertisements there, and nothing but the video is drawn; not blocked are those within a broadcast. Mtavari closed in May 2025.
 
 **Your own list:** put a `channels.toml` in the volume `hostd-tv_data`; it is read
 instead of the shipped one (`apps/tv/channels.toml` shows the form). A line

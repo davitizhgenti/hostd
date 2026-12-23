@@ -22,8 +22,9 @@ banner over a page are the same shapes, written as SVG.
 
 At the owner's wish Chromium has uBlock Origin Lite (GPL-3.0, pinned by its
 checksum): current Chromium no longer runs the full uBlock Origin, Debian's
-package of it included. Neither knows the advertisement Silk Go serves before
-the programme from its own address, so `web.py` blocks that one itself.
+package of it included. Neither knows the advertisements Silk Go serves from
+its own server, before the programme and as banners over it, so `web.py` blocks
+that server itself, and of the player only the video is drawn.
 
 **Cost.** Chromium in the image and about 300 MB of memory while the app is
 open, for two channels, and 3 to 5 seconds to change to one. Advertisements
